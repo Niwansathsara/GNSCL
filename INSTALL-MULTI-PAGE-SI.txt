@@ -1,0 +1,54 @@
+GNS CLASS LIBRARY — MULTI-PAGE UPDATE
+====================================
+
+මෙම ZIP එකෙන් GNS Class Library website එකේ modal / popup windows වෙනම HTML pages ලෙස විවෘත වේ.
+
+අලුත් pages:
+- index.html          — Home
+- library.html        — Class video library
+- subjects.html       — Subjects
+- about.html          — About
+- login.html          — Login / Register
+- add-video.html      — Admin video upload form
+- main-playlist.html  — Main Playlist window
+- playlist.html       — Lesson Playlist / videos window
+- unlock-video.html   — Password locked video unlock page
+- watch.html          — Video player page
+
+ප්‍රධාන වෙනස්කම්:
+1. Main Playlist එක click කළ විට main-playlist.html page එකට යයි.
+2. එහි Playlist එකක් click කළ විට playlist.html page එකට යයි.
+3. Video එකක් click කළ විට watch.html page එකට යයි.
+4. Password lock තිබෙන video එකක් unlock-video.html page එකෙන් password ඇතුළත් කර පසුව watch.html විවෘත කරයි.
+5. Add a video සහ Login / Register වෙනම pages වේ.
+6. Scroll reveal animation එක 0.42s වේගයෙන් ක්‍රියා කරයි. Browser එකේ Reduce Motion සක්‍රීය කර ඇත්නම් animation නවතයි.
+7. Video password, playlist grouping, search, filters, saved videos සහ admin controls පවත්වාගෙන යයි.
+
+GITHUB PAGES INSTALL
+--------------------
+1. ZIP එක Extract කරන්න.
+2. GitHub → Niwansathsara/GNSCL repository එකේ root folder එක open කරන්න.
+3. ZIP එකේ පහත files/folders repository root එකට upload කර existing files replace කරන්න:
+   - index.html, app.js, styles.css, video-lock.css, scroll-reveal.js
+   - library.html, subjects.html, about.html
+   - login.html, add-video.html
+   - main-playlist.html, playlist.html, watch.html, unlock-video.html
+   - gns-logo.svg, apple-touch-icon.png, og-preview.png
+   - INSTALL-MULTI-PAGE-SI.txt, README.md
+4. Commit changes කරන්න. GitHub Pages deploy වුණාට පස්සේ website එක Ctrl + F5 කර බලන්න.
+
+FIREBASE / VIDEO DATA ගැන වැදගත්
+--------------------------------
+- Firestore තුළ දැනට තිබෙන video documents ZIP එක upload කිරීමෙන් මැකෙන්නේ නැහැ. `videos.json` එක ZIP එකට ඇතුළත් කර නැහැ; ඒ නිසා ඔබගේ පවතින video catalogue file එක overwrite වන්නේ නැහැ.
+- Firebase Authentication login system එක භාවිතා කිරීමට firebase-config.js අවශ්‍යයි.
+- මේ ZIP එකේ firebase-config.js ගොනුව කලින් ලබාදුන් GNSCL source එකේ `gnscl-1291a` project settings සහ admin email අඩංගු කරයි.
+- ඔබගේ දැනට deploy කර ඇති website එක වෙනත් Firebase project එකක් භාවිතා කරනවා නම්, ZIP එකේ firebase-config.js එකෙන් ඔබගේ දැනට තිබෙන file එක replace නොකරන්න. ඔබගේ දැනට වැඩ කරන firebase-config.js එකම තබාගන්න.
+- Firestore Rules වෙනස් වී තිබේ නම් පමණක් Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ firestore.rules code එක පරීක්ෂා කර Publish කරන්න. GitHub වෙත upload කිරීමෙන් Firestore Rules ස්වයංක්‍රීයව publish වෙන්නේ නැහැ.
+- ඔබගේ GitHub repository එකේ දැනට තිබෙන GitHub Pages Actions workflow එක වෙනස් කිරීමට අවශ්‍ය නැහැ.
+
+CHECK
+-----
+- app.js සහ scroll-reveal.js JavaScript syntax පරීක්ෂා කර ඇත.
+- සියලු HTML pages වල route names, script links සහ duplicate IDs පරීක්ෂා කර ඇත.
+- styles.css CSS syntax පරීක්ෂා කර ඇත.
+- Firebase live login / live Firestore access මෙහිදී ඔබගේ account එකෙන් සත්‍යාපනය කර නැත.

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f7f9ff" />
   <meta name="description" content="A free, student-built class video library that helps learners organise lessons, revise subjects and prepare for A/L examinations." />
   <title>GNS Class Library — Learn together</title>
- <link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="gns-logo.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,19 +30,19 @@
   <meta name="twitter:description" content="A free, student-built study space for class videos, subject playlists and A/L revision." />
   <meta name="twitter:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
 </head>
-<body data-active-page="home">
+<body data-active-page="home" data-page-route="home">
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
 
   <header class="site-header">
-    <a class="brand" href="#top" data-page-target="home" aria-label="GNS Class Library home">
+    <a class="brand" href="index.html" data-page-target="home" aria-label="GNS Class Library home">
       <img src="gns-logo.svg" alt="GNS logo" class="brand-mark" />
       <span class="brand-copy"><strong>GNS <span>Class Library</span></strong><small>LEARN TOGETHER</small></span>
     </a>
     <nav class="main-nav" aria-label="Main navigation">
-      <a class="nav-link" href="#library" data-page-target="library">Library</a>
-      <a class="nav-link" href="#subjects" data-page-target="subjects">Subjects</a>
-      <a class="nav-link" href="#about" data-page-target="about">About</a>
+      <a class="nav-link" href="library.html" data-page-target="library">Library</a>
+      <a class="nav-link" href="subjects.html" data-page-target="subjects">Subjects</a>
+      <a class="nav-link" href="about.html" data-page-target="about">About</a>
     </nav>
     <div class="header-actions">
       <button class="button button-quiet import-trigger admin-only hidden" data-admin-only id="importBtn" type="button" title="Import a saved videos.json file">↑ <span class="import-label">Import JSON</span></button>
@@ -71,7 +71,7 @@
         <h1 id="hero-title">Good lessons.<br /><span>One easy place.</span></h1>
         <p class="hero-subtitle">A simple home for class recordings, revision videos and the little links that make learning easier.</p>
         <div class="hero-actions">
-          <a class="button button-primary button-large" href="#library" data-page-target="library">Explore the library <span aria-hidden="true">↘</span></a>
+          <a class="button button-primary button-large" href="library.html" data-page-target="library">Explore the library <span aria-hidden="true">↘</span></a>
           <button class="button button-outline button-large admin-only hidden" data-admin-only id="heroAddBtn" type="button"><span class="plus-icon">+</span> Add class video</button>
         </div>
         <div class="hero-proof"><div class="avatar-stack" aria-hidden="true"><span>G</span><span>N</span><span>S</span></div><span>Made for focused learning</span><span class="proof-dot">·</span><span class="proof-muted">by G. Niwan Sathsara</span></div>
@@ -253,7 +253,7 @@
 </section>
   </main>
 
-  <footer class="site-footer"><div class="wrap footer-inner"><a class="footer-brand" href="#top" data-page-target="home"><img src="gns-logo.svg" alt="" /><span>GNS Class Library</span></a><span class="footer-note">Learn together. Grow together.</span><span class="footer-copy">© <span id="yearNow"></span> G. Niwan Sathsara</span></div><div class="wrap permission-note">Please only share or publish class recordings and links that you have permission to distribute. Private or restricted class materials should stay private.</div></footer>
+  <footer class="site-footer"><div class="wrap footer-inner"><a class="footer-brand" href="index.html" data-page-target="home"><img src="gns-logo.svg" alt="" /><span>GNS Class Library</span></a><span class="footer-note">Learn together. Grow together.</span><span class="footer-copy">© <span id="yearNow"></span> G. Niwan Sathsara</span></div><div class="wrap permission-note">Please only share or publish class recordings and links that you have permission to distribute. Private or restricted class materials should stay private.</div></footer>
 
   <div class="modal-backdrop hidden" id="addModal" role="presentation">
     <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -330,6 +330,7 @@
       </form>
     </section>
   </div>
+  <script src="scroll-reveal.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

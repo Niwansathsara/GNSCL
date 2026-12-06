@@ -2092,75 +2092,32 @@ body[data-active-page="library"] #library { min-height: 60vh; }
     transform: none;
   }
 }
-/* GNS - EXTRA SLOW SCROLL REVEAL */
-
-@keyframes gnsWholePageRise {
-  from {
-    opacity: 0;
-    transform: translateY(80px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* GNS — fast, reliable scroll reveal */
+@keyframes gnsRevealFast {
+  from { opacity: 0; translate: 0 14px; }
+  to   { opacity: 1; translate: 0 0; }
 }
-
 .gns-home-reveal:not(.is-revealed) {
   opacity: 0 !important;
   animation: none !important;
 }
-
 .gns-home-reveal.is-revealed {
   opacity: 1 !important;
-  animation:
-    gnsWholePageRise 25s linear
-    var(--gns-reveal-delay, 0ms)
-    both !important;
+  animation: gnsRevealFast .42s cubic-bezier(.16, 1, .3, 1)
+    var(--gns-reveal-delay, 0ms) both !important;
+  will-change: opacity, translate;
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .gns-home-reveal {
+  .gns-home-reveal,
+  .gns-home-reveal:not(.is-revealed),
+  .gns-home-reveal.is-revealed {
     opacity: 1 !important;
-    transform: none !important;
     translate: none !important;
     animation: none !important;
+    will-change: auto !important;
   }
-}
-/* Prevent the page from shifting when scrolling */
-html {
-  scrollbar-gutter: stable;
 }
 
-@supports not (scrollbar-gutter: stable) {
-  html {
-    overflow-y: scroll;
-  }
-}
-/* Fix double scrollbar and sudden page shift on laptops */
-@media (min-width: 769px) {
-  html {
-    overflow-x: clip !important;
-    overflow-y: scroll !important;
-    scrollbar-gutter: stable;
-  }
-
-  body {
-    overflow-x: clip !important;
-    overflow-y: visible !important;
-    height: auto !important;
-    min-height: 100%;
-  }
-}
-/* Keep About page without scroll animation */
-
-body[data-active-page="about"] .gns-home-reveal {
-  opacity: 1 !important;
-  animation: none !important;
-  transform: none !important;
-  translate: none !important;
-  will-change: auto !important;
-}
 /* Password Show / Hide button */
 .password-input-wrap {
   position: relative;
@@ -2196,529 +2153,340 @@ body[data-active-page="about"] .gns-home-reveal {
   outline-offset: 2px;
 }
 
-/* ==========================================
-   GNS CLASS LIBRARY
-   MOBILE LIST LAYOUT ONLY
-   Existing windows and names remain unchanged
-   ========================================== */
 
+/* GNS MOBILE-ONLY LIST LAYOUT
+   Changes only playlist/video items inside their existing areas.
+   Does not change page navigation, window/modal behavior, or stored video data. */
 @media screen and (max-width: 650px) {
-
-  /* Main Playlist, Playlist and their existing lists */
-  #videoGrid .playlist-catalog-grid,
-  #videoGrid .playlist-view-grid {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 12px !important;
-    width: 100% !important;
-  }
-
-  /* Main Playlist cards and Playlist cards */
-  #videoGrid .playlist-catalog-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 12px !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    padding: 10px !important;
-    box-sizing: border-box !important;
-  }
-
-  /* Small preview on the left */
-  #videoGrid .playlist-catalog-preview {
-    position: relative !important;
-    display: block !important;
-    flex: 0 0 112px !important;
-    width: 112px !important;
-    min-width: 112px !important;
-    height: 72px !important;
-    min-height: 72px !important;
-    overflow: hidden !important;
-    border-radius: 8px !important;
-  }
-
-  #videoGrid .playlist-catalog-preview img,
-  #videoGrid .playlist-catalog-preview .thumb-subject-art {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  /* Details on the right */
-  #videoGrid .playlist-catalog-info {
-    flex: 1 1 auto !important;
-    width: 0 !important;
-    min-width: 0 !important;
-    padding: 0 !important;
-    text-align: left !important;
-  }
-
-  #videoGrid .playlist-catalog-title {
-    display: block !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 0 8px !important;
-    padding: 0 !important;
-    text-align: left !important;
-    overflow-wrap: anywhere !important;
-    line-height: 1.35 !important;
-  }
-
-  #videoGrid .playlist-catalog-footer {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 6px !important;
-    width: 100% !important;
-  }
-
-  #videoGrid .playlist-catalog-preview-overlay {
-    font-size: 10px !important;
-    padding: 4px !important;
-  }
-
-  /* Video list inside the existing Playlist window */
-  #videoGrid .playlist-view-grid .video-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
+  /* Main Playlist and playlist catalog items: thumbnail left, details right */
+  .playlist-catalog-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
     gap: 10px !important;
+  }
+
+  .playlist-catalog-grid > .playlist-catalog-card,
+  .subject-playlists-dialog .playlist-catalog-grid > .playlist-catalog-card {
+    display: grid !important;
+    grid-template-columns: 84px minmax(0, 1fr) !important;
+    align-items: stretch;
     width: 100% !important;
+    min-width: 0;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .playlist-catalog-grid > .playlist-catalog-card > .playlist-catalog-preview,
+  .subject-playlists-dialog .playlist-catalog-card .playlist-catalog-preview {
+    grid-column: 1;
+    grid-row: 1;
+    width: 84px !important;
+    min-width: 84px !important;
+    height: 100% !important;
+    min-height: 86px;
+    aspect-ratio: auto !important;
+    align-self: stretch;
+    border-radius: 0 !important;
+  }
+
+  .playlist-catalog-grid > .playlist-catalog-card > .playlist-catalog-info,
+  .subject-playlists-dialog .playlist-catalog-card .playlist-catalog-info {
+    grid-column: 2;
+    min-width: 0;
+    padding: 10px 11px !important;
+  }
+
+  .playlist-catalog-title {
+    font-size: 13px !important;
+    line-height: 1.35;
+  }
+
+  .playlist-catalog-subject {
+    font-size: 10px;
+    margin-bottom: 3px;
+  }
+
+  .playlist-catalog-footer {
+    gap: 6px;
+    margin-top: 7px;
+    font-size: 10px;
+  }
+
+  /* Videos inside an opened playlist: compact rows, thumbnail on the left */
+  .playlist-section .playlist-video-list,
+  .playlist-expanded-panel .playlist-video-list {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 9px !important;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .playlist-section .playlist-video-row,
+  .playlist-expanded-panel .playlist-video-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch;
+    gap: 0;
+    min-width: 0;
+    padding: 0 !important;
+  }
+
+  .playlist-section .playlist-video-thumb,
+  .playlist-expanded-panel .playlist-video-thumb {
+    flex: 0 0 36% !important;
+    width: 36% !important;
     min-width: 0 !important;
     height: auto !important;
-    min-height: 0 !important;
-    padding: 8px !important;
-    box-sizing: border-box !important;
+    min-height: 88px;
+    aspect-ratio: 4 / 3 !important;
+    align-self: stretch;
   }
 
-  #videoGrid .playlist-view-grid .video-thumbnail {
-    position: relative !important;
-    flex: 0 0 112px !important;
-    width: 112px !important;
-    min-width: 112px !important;
-    height: 72px !important;
-    min-height: 72px !important;
-    aspect-ratio: auto !important;
-    overflow: hidden !important;
-    border-radius: 8px !important;
+  .playlist-section .playlist-video-main,
+  .playlist-expanded-panel .playlist-video-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 5px;
+    padding: 9px 10px !important;
   }
 
-  #videoGrid .playlist-view-grid .video-thumbnail img,
-  #videoGrid .playlist-view-grid .video-thumbnail .thumb-subject-art {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
+  .playlist-section .playlist-video-title,
+  .playlist-expanded-panel .playlist-video-title {
+    font-size: 12px !important;
+    line-height: 1.35;
   }
 
-  #videoGrid .playlist-view-grid .video-card-body {
-    flex: 1 1 auto !important;
-    width: 0 !important;
-    min-width: 0 !important;
-    padding: 0 !important;
-    text-align: left !important;
-  }
-
-  #videoGrid .playlist-view-grid .video-title {
-    display: -webkit-box !important;
-    -webkit-box-orient: vertical !important;
-    -webkit-line-clamp: 2 !important;
-    overflow: hidden !important;
-    margin: 4px 0 !important;
-    font-size: 13px !important;
-    line-height: 1.35 !important;
-    overflow-wrap: anywhere !important;
-  }
-
-  #videoGrid .playlist-view-grid .video-description {
-    display: -webkit-box !important;
-    -webkit-box-orient: vertical !important;
-    -webkit-line-clamp: 2 !important;
-    overflow: hidden !important;
-    margin: 3px 0 !important;
-    font-size: 11px !important;
-    line-height: 1.35 !important;
-  }
-
-  #videoGrid .playlist-view-grid .card-meta {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 4px !important;
+  .playlist-section .playlist-video-meta,
+  .playlist-expanded-panel .playlist-video-meta {
     font-size: 10px !important;
+    line-height: 1.4;
   }
 
-  #videoGrid .playlist-view-grid .card-bottom {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 5px !important;
-    margin-top: 6px !important;
+  .playlist-section .playlist-video-description,
+  .playlist-expanded-panel .playlist-video-description {
+    font-size: 10px;
+    line-height: 1.4;
+    margin-top: 2px;
   }
 
-  #videoGrid .playlist-view-grid .teacher-avatar {
-    display: none !important;
+  .playlist-section .playlist-row-actions,
+  .playlist-expanded-panel .playlist-row-actions {
+    gap: 5px;
+    padding-top: 2px;
   }
 
-  #videoGrid .playlist-view-grid .teacher-name {
-    font-size: 10px !important;
+  /* Video cards in the separate video window stay compact as well */
+  .playlist-view-dialog .playlist-view-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 9px !important;
   }
 
-  #videoGrid .playlist-view-grid .card-play-link {
-    font-size: 11px !important;
-    padding: 5px 7px !important;
+  .playlist-view-dialog .playlist-view-grid > .video-card {
+    display: grid !important;
+    grid-template-columns: 36% minmax(0, 1fr) !important;
+    min-height: 0;
   }
 
-  #videoGrid .playlist-view-grid .video-top-badges {
-    gap: 3px !important;
+  .playlist-view-dialog .playlist-view-grid > .video-card .video-thumbnail {
+    width: 100%;
+    height: 100%;
+    min-height: 105px;
+    aspect-ratio: auto;
   }
 
-  #videoGrid .playlist-view-grid .category-badge {
-    font-size: 8px !important;
-    padding: 3px 4px !important;
-  }
-
-  #videoGrid .playlist-view-grid .bookmark-button {
-    width: 23px !important;
-    height: 23px !important;
-    min-width: 23px !important;
-  }
-
-  /* Keep the existing window names and close buttons unchanged */
-  #videoGrid .subject-playlists-header,
-  #videoGrid .playlist-view-header {
-    flex-direction: row !important;
-    align-items: flex-start !important;
-    gap: 8px !important;
-  }
-
-  #videoGrid .subject-playlists-header > div,
-  #videoGrid .playlist-view-header > div {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-  }
-
-  #videoGrid .subject-playlists-close,
-  #videoGrid .playlist-view-close {
-    flex: 0 0 auto !important;
-    white-space: nowrap !important;
-  }
-
-  /* Library's main video list: compact rows */
-  #videoGrid > .playlist-catalog-root > .playlist-catalog-grid
-    .playlist-catalog-card {
-    max-width: 100% !important;
+  .playlist-view-dialog .playlist-view-grid > .video-card .video-card-body {
+    min-width: 0;
+    padding: 9px 10px;
   }
 }
 
+/* Extra-narrow phones: retain the same list design without overflow */
 @media screen and (max-width: 380px) {
-  #videoGrid .playlist-catalog-preview,
-  #videoGrid .playlist-view-grid .video-thumbnail {
-    flex-basis: 96px !important;
-    width: 96px !important;
-    min-width: 96px !important;
-    height: 64px !important;
-    min-height: 64px !important;
+  .playlist-catalog-grid > .playlist-catalog-card,
+  .subject-playlists-dialog .playlist-catalog-grid > .playlist-catalog-card {
+    grid-template-columns: 72px minmax(0, 1fr) !important;
   }
 
-  #videoGrid .playlist-catalog-card,
-  #videoGrid .playlist-view-grid .video-card {
-    gap: 8px !important;
-    padding: 7px !important;
-  }
-}
-
-/* Mobile playlist preview fix */
-@media screen and (max-width: 650px) {
-  #videoGrid .playlist-catalog-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 12px !important;
-    text-align: left !important;
+  .playlist-catalog-grid > .playlist-catalog-card > .playlist-catalog-preview,
+  .subject-playlists-dialog .playlist-catalog-card .playlist-catalog-preview {
+    width: 72px !important;
+    min-width: 72px !important;
   }
 
-  #videoGrid .playlist-catalog-preview {
-    flex: 0 0 105px !important;
-    width: 105px !important;
-    height: 70px !important;
-    min-height: 70px !important;
-    overflow: hidden !important;
-    border-radius: 8px !important;
-  }
-
-  #videoGrid .playlist-catalog-preview img {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  #videoGrid .playlist-catalog-info {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-  }
-
-  #videoGrid .video-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 10px !important;
-  }
-
-  #videoGrid .video-thumbnail {
-    flex: 0 0 112px !important;
-    width: 112px !important;
-    height: 72px !important;
-    aspect-ratio: auto !important;
-    overflow: hidden !important;
-  }
-
-  #videoGrid .video-thumbnail img,
-  #videoGrid .video-thumbnail iframe {
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  #videoGrid .video-card-body {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
+  .playlist-section .playlist-video-thumb,
+  .playlist-expanded-panel .playlist-video-thumb,
+  .playlist-view-dialog .playlist-view-grid > .video-card .video-thumbnail {
+    min-height: 92px;
   }
 }
 
-/* MOBILE ONLY — keep desktop design unchanged */
-@media screen and (max-width: 650px) {
 
-  #videoGrid .video-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
-  }
+/* =============================================================
+   GNS CLASS LIBRARY — real multi-page navigation layout
+   Each route is a separate HTML document; only its own content is shown.
+   ============================================================= */
+body[data-page-route="home"] #library,
+body[data-page-route="home"] #subjects,
+body[data-page-route="home"] #about { display: none !important; }
+body[data-page-route="home"] .hero,
+body[data-page-route="home"] .quick-stats,
+body[data-page-route="home"] .member-stats { display: block; }
 
-  #videoGrid .video-thumbnail {
-    flex: 0 0 112px !important;
-    width: 112px !important;
-    height: 76px !important;
-    min-height: 76px !important;
-    aspect-ratio: auto !important;
-    overflow: hidden !important;
-    position: relative !important;
-  }
+body[data-page-route="library"] .hero,
+body[data-page-route="library"] .quick-stats,
+body[data-page-route="library"] .member-stats,
+body[data-page-route="library"] #subjects,
+body[data-page-route="library"] #about { display: none !important; }
+body[data-page-route="library"] #library { display: block !important; }
 
-  #videoGrid .video-thumbnail > img {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
+body[data-page-route="subjects"] .hero,
+body[data-page-route="subjects"] .quick-stats,
+body[data-page-route="subjects"] .member-stats,
+body[data-page-route="subjects"] #library,
+body[data-page-route="subjects"] #about { display: none !important; }
+body[data-page-route="subjects"] #subjects { display: block !important; }
 
-  #videoGrid .video-thumbnail .thumb-subject-art {
-    width: 100% !important;
-    height: 100% !important;
-  }
+body[data-page-route="about"] .hero,
+body[data-page-route="about"] .quick-stats,
+body[data-page-route="about"] .member-stats,
+body[data-page-route="about"] #library,
+body[data-page-route="about"] #subjects { display: none !important; }
+body[data-page-route="about"] #about { display: block !important; }
 
-  #videoGrid .video-card-body {
-    flex: 1 1 auto !important;
-    width: 0 !important;
-    min-width: 0 !important;
-  }
+body[data-page-route="main-playlist"] .hero,
+body[data-page-route="main-playlist"] .quick-stats,
+body[data-page-route="main-playlist"] .member-stats,
+body[data-page-route="main-playlist"] #subjects,
+body[data-page-route="main-playlist"] #about { display: none !important; }
+body[data-page-route="main-playlist"] #library,
+body[data-page-route="playlist"] #library { display: block !important; }
+body[data-page-route="main-playlist"] #library > .section-heading,
+body[data-page-route="main-playlist"] #library > .library-toolbar,
+body[data-page-route="main-playlist"] #library > .filter-row,
+body[data-page-route="main-playlist"] #library > .result-line,
+body[data-page-route="main-playlist"] #library > .empty-state,
+body[data-page-route="playlist"] #library > .section-heading,
+body[data-page-route="playlist"] #library > .library-toolbar,
+body[data-page-route="playlist"] #library > .filter-row,
+body[data-page-route="playlist"] #library > .result-line,
+body[data-page-route="playlist"] #library > .empty-state { display: none !important; }
+body[data-page-route="main-playlist"] .hero,
+body[data-page-route="main-playlist"] .quick-stats,
+body[data-page-route="main-playlist"] .member-stats,
+body[data-page-route="playlist"] .hero,
+body[data-page-route="playlist"] .quick-stats,
+body[data-page-route="playlist"] .member-stats,
+body[data-page-route="playlist"] #subjects,
+body[data-page-route="playlist"] #about { display: none !important; }
+body[data-page-route="main-playlist"] #videoGrid,
+body[data-page-route="playlist"] #videoGrid { display: block !important; width: 100%; }
+body[data-page-route="main-playlist"] .subject-playlists-backdrop,
+body[data-page-route="playlist"] .playlist-view-backdrop {
+  position: relative !important;
+  inset: auto !important;
+  z-index: 1 !important;
+  display: block !important;
+  width: 100% !important;
+  min-height: 55vh;
+  padding: 0 !important;
+  overflow: visible !important;
+  align-items: initial !important;
+  justify-content: initial !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+body[data-page-route="main-playlist"] .subject-playlists-dialog,
+body[data-page-route="playlist"] .playlist-view-dialog {
+  width: min(1160px, 100%) !important;
+  max-height: none !important;
+  margin: 0 auto !important;
+  overflow: visible !important;
+  border-radius: 20px;
+  box-shadow: 0 14px 45px rgba(20, 34, 70, .10);
+}
+body[data-page-route="main-playlist"] .subject-playlists-dialog { background: #fbfcff; }
+body[data-page-route="playlist"] .playlist-view-dialog { background: #fbfcff; }
+.route-empty-state {
+  max-width: 760px; margin: 32px auto; padding: 32px; text-align: center;
+  border: 1px solid #e8edf7; border-radius: 20px; background: #fff;
+  box-shadow: 0 12px 35px rgba(31,53,106,.07);
+}
+.route-empty-state h2 { margin: 0 0 8px; font: 800 24px Manrope,sans-serif; }
+.route-empty-state p { color: #78859e; margin: 0 0 18px; }
+
+/* Auth / add / unlock / watch screens are standalone page content, not overlays. */
+body[data-page-route="login"] main,
+body[data-page-route="add-video"] main,
+body[data-page-route="unlock-video"] main,
+body[data-page-route="watch"] main,
+body[data-page-route="login"] .site-footer,
+body[data-page-route="add-video"] .site-footer,
+body[data-page-route="unlock-video"] .site-footer,
+body[data-page-route="watch"] .site-footer { display: none !important; }
+body[data-page-route="login"] .user-auth-backdrop,
+body[data-page-route="add-video"] #addModal,
+body[data-page-route="unlock-video"] #videoPasswordModal,
+body[data-page-route="watch"] #playerModal {
+  position: relative !important;
+  inset: auto !important;
+  z-index: 1 !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  width: min(100%, 1000px) !important;
+  min-height: calc(100vh - 88px);
+  margin: 0 auto !important;
+  padding: clamp(22px, 5vw, 58px) 20px !important;
+  overflow: visible !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+}
+body[data-page-route="login"] .user-auth-panel,
+body[data-page-route="unlock-video"] .video-password-panel,
+body[data-page-route="add-video"] #addModal .modal-panel,
+body[data-page-route="watch"] .player-panel {
+  width: min(100%, 680px) !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  margin: 0 auto !important;
+  overflow: visible !important;
+  animation: none !important;
+  box-shadow: 0 18px 55px rgba(31,53,106,.12) !important;
+}
+body[data-page-route="watch"] .player-panel { width: min(100%, 960px) !important; }
+body[data-page-route="login"] #userAuthBtn { display: none !important; }
+body[data-page-route="watch"] .player-frame-wrap { width: 100%; aspect-ratio: 16 / 9; }
+body[data-page-route="watch"] .player-frame-wrap iframe { width: 100%; height: 100%; }
+body[data-page-route="watch"] #playerModal { display: flex !important; }
+body[data-page-route="login"] #userAuthModal.hidden,
+body[data-page-route="add-video"] #addModal.hidden,
+body[data-page-route="unlock-video"] #videoPasswordModal.hidden,
+body[data-page-route="watch"] #playerModal.hidden { display: none !important; }
+
+body[data-page-route="home"] .site-footer,
+body[data-page-route="library"] .site-footer,
+body[data-page-route="subjects"] .site-footer,
+body[data-page-route="about"] .site-footer,
+body[data-page-route="main-playlist"] .site-footer,
+body[data-page-route="playlist"] .site-footer { display: block; }
+
+@media (max-width: 650px) {
+  body[data-page-route="main-playlist"] .subject-playlists-dialog,
+  body[data-page-route="playlist"] .playlist-view-dialog { padding: 14px !important; }
+  body[data-page-route="main-playlist"] .subject-playlists-backdrop,
+  body[data-page-route="playlist"] .playlist-view-backdrop { min-height: 60vh; }
+  body[data-page-route="login"] .user-auth-backdrop,
+  body[data-page-route="add-video"] #addModal,
+  body[data-page-route="unlock-video"] #videoPasswordModal,
+  body[data-page-route="watch"] #playerModal { padding: 18px 12px !important; }
+  body[data-page-route="watch"] .player-panel { padding: 15px !important; }
 }
 
-/* Fix video thumbnails on mobile only */
-@media screen and (max-width: 650px) {
-  #videoGrid .video-thumbnail {
-    display: block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    overflow: hidden !important;
-  }
-
-  #videoGrid .video-thumbnail > img:not(.hidden) {
-    display: block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    width: 100% !important;
-    height: 100% !important;
-    min-height: 1px !important;
-    object-fit: cover !important;
-    position: relative !important;
-    z-index: 1 !important;
-  }
-
-  #videoGrid .video-thumbnail .thumb-subject-art.hidden {
-    display: none !important;
-  }
-}
-
-/* Mobile: Fix Main Playlist thumbnail preview only */
-@media screen and (max-width: 650px) {
-  #videoGrid .playlist-catalog-preview {
-    position: relative !important;
-    display: block !important;
-    width: 100% !important;
-    aspect-ratio: 16 / 9 !important;
-    overflow: hidden !important;
-  }
-
-  #videoGrid .playlist-catalog-preview > img:not(.hidden) {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-  }
-
-  #videoGrid .playlist-catalog-preview > .thumb-subject-art {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-  }
-}
-
-/* Mobile only: Fix Main Playlist and Playlist previews */
-@media screen and (max-width: 650px) {
-
-  /* Main Playlist preview images */
-  .playlist-catalog-preview > img:not(.hidden) {
-    display: block !important;
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    z-index: 1 !important;
-  }
-
-  /* Do not let the hidden subject icon cover the thumbnail */
-  .playlist-catalog-preview > .thumb-subject-art.hidden {
-    display: none !important;
-  }
-
-  /* Video previews inside an opened Playlist */
-  .playlist-view-dialog .video-thumbnail {
-    position: relative !important;
-    overflow: hidden !important;
-  }
-
-  .playlist-view-dialog .video-thumbnail > img:not(.hidden) {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-  }
-
-  .playlist-view-dialog .video-thumbnail > .thumb-subject-art.hidden {
-    display: none !important;
-  }
-}
-
-/* Mobile only: Stop subject-logo flicker */
-@media screen and (max-width: 650px) {
-  .playlist-catalog-preview > .thumb-subject-art,
-  .video-thumbnail > .thumb-subject-art {
-    display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-  }
-
-  .playlist-catalog-preview > img,
-  .video-thumbnail > img {
-    backface-visibility: hidden;
-  }
-}
-
-/* GNS: Desktop video playback optimization */
-@media screen and (min-width: 651px) {
-
-  /* Let the browser manage the video iframe rendering */
-  .player-frame-wrap {
-    isolation: auto !important;
-  }
-
-  .player-frame-wrap iframe {
-    transform: none !important;
-    backface-visibility: visible !important;
-    will-change: auto !important;
-  }
-
-  /* Pause background animations while the player is open.
-     Keep the existing blurred overlay and player design. */
-  body:has(#playerModal:not(.hidden)) > :not(#playerModal):not(script):not(style),
-  body:has(#playerModal:not(.hidden)) > :not(#playerModal):not(script):not(style) * {
-    animation-play-state: paused !important;
-  }
-}
-/* GNS Class Library - Slower Explore the Library animation */
-
-@media (min-width: 769px) {
-  .gns-home-reveal.is-revealed {
-    animation: gnsDesktopSoftRise
-      0.55s ease-out
-      var(--gns-reveal-delay, 0ms)
-      both !important;
-  }
-}
-/* GNS - Extra Slow Smooth Scroll Animation */
-
-.gns-home-reveal.is-revealed {
-  animation-duration: 1.8s !important;
-}
-/* GNS CLASS LIBRARY - EXTRA SLOW SCROLL REVEAL */
-
-@keyframes gnsExtraSlowRise {
-  from {
-    opacity: 0;
-    transform: translateY(50px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  body[data-active-page="home"] .gns-home-reveal.is-revealed {
-    animation: gnsExtraSlowRise
-      3s
-      cubic-bezier(0.16, 1, 0.3, 1)
-      var(--gns-reveal-delay, 0ms)
-      both !important;
-  }
-}
-/* GNS - Ultra Slow Library Reveal Animation */
-
-@keyframes gnsUltraSlowRise {
-  from {
-    opacity: 0;
-    transform: translateY(60px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  body[data-active-page="home"] .gns-home-reveal.is-revealed {
-    animation-name: gnsUltraSlowRise !important;
-    animation-duration: 8s !important;
-    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1) !important;
-    animation-delay: var(--gns-reveal-delay, 0ms) !important;
-    animation-fill-mode: both !important;
-  }
+body[data-page-route="login"],
+body[data-page-route="add-video"],
+body[data-page-route="unlock-video"],
+body[data-page-route="watch"] {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
 }

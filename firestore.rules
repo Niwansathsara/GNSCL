@@ -18,7 +18,9 @@ service cloud.firestore {
           'teacher',
           'url',
           'description',
-          'createdAt'
+          'createdAt',
+          'passwordSalt',
+          'passwordHash'
         ])
         && data.keys().hasAll([
           'id',
@@ -51,7 +53,17 @@ service cloud.firestore {
         && data.url.size() <= 500
         && data.description is string
         && data.description.size() <= 180
-        && data.createdAt is number;
+        && data.createdAt is number
+        && (
+          !data.keys().hasAny(['passwordSalt', 'passwordHash'])
+          || (
+            data.keys().hasAll(['passwordSalt', 'passwordHash'])
+            && data.passwordSalt is string
+            && data.passwordSalt.size() == 32
+            && data.passwordHash is string
+            && data.passwordHash.size() == 64
+          )
+        );
     }
 
     match /videos/{videoId} {

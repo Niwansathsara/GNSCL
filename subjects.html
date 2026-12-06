@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9ff" />
+  <meta name="description" content="A free, student-built class video library that helps learners organise lessons, revise subjects and prepare for A/L examinations." />
+  <title>Subjects | GNS Class Library</title>
+  <link rel="icon" type="image/svg+xml" href="gns-logo.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="video-lock.css" />
+  <!-- Social link preview (Open Graph + Twitter/X) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GNS Class Library" />
+  <meta property="og:title" content="GNS Class Library — Learn together" />
+  <meta property="og:description" content="A free, student-built study space for class videos, subject playlists and A/L revision." />
+  <meta property="og:url" content="https://niwansathsara.github.io/GNSCL/" />
+  <meta property="og:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
+  <meta property="og:image:secure_url" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="GNS Class Library, a free student-built study space for class videos and A/L revision." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GNS Class Library — Learn together" />
+  <meta name="twitter:description" content="A free, student-built study space for class videos, subject playlists and A/L revision." />
+  <meta name="twitter:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
+</head>
+<body data-active-page="library" data-page-route="subjects">
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="index.html" data-page-target="home" aria-label="GNS Class Library home">
+      <img src="gns-logo.svg" alt="GNS logo" class="brand-mark" />
+      <span class="brand-copy"><strong>GNS <span>Class Library</span></strong><small>LEARN TOGETHER</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="nav-link" href="library.html" data-page-target="library">Library</a>
+      <a class="nav-link" href="subjects.html" data-page-target="subjects">Subjects</a>
+      <a class="nav-link" href="about.html" data-page-target="about">About</a>
+    </nav>
+    <div class="header-actions">
+      <button class="button button-quiet import-trigger admin-only hidden" data-admin-only id="importBtn" type="button" title="Import a saved videos.json file">↑ <span class="import-label">Import JSON</span></button>
+      <button class="button button-quiet export-trigger admin-only hidden" data-admin-only id="exportBtn" type="button" title="Export the library for your hosted website"><span class="download-icon">↓</span><span class="export-label">Export library</span></button>
+      <button class="button button-primary header-add admin-only hidden" data-admin-only id="openAddModal" type="button"><span class="plus-icon">+</span> Add a video</button>
+      <button class="button button-quiet" id="userAuthBtn" type="button">Login / Register</button>
+      <div class="account-menu-wrap hidden" id="userAccountWrap">
+        <button class="button button-quiet account-button" id="userAccountBtn" type="button" aria-expanded="false" aria-controls="userAccountDropdown">
+          <span class="account-avatar" id="userAccountAvatar" aria-hidden="true">U</span>
+          <span class="account-button-label">Account</span>
+          <span class="account-caret" aria-hidden="true">⌄</span>
+        </button>
+        <div class="account-dropdown hidden" id="userAccountDropdown">
+          <span class="account-email" id="userAccountEmail"></span>
+          <button class="account-signout" id="userSignOutBtn" type="button">Sign out</button>
+        </div>
+      </div>
+      <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation" aria-expanded="false" type="button"><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR STUDY SPACE, ALL IN ONE PLACE</div>
+        <h1 id="hero-title">Good lessons.<br /><span>One easy place.</span></h1>
+        <p class="hero-subtitle">A simple home for class recordings, revision videos and the little links that make learning easier.</p>
+        <div class="hero-actions">
+          <a class="button button-primary button-large" href="library.html" data-page-target="library">Explore the library <span aria-hidden="true">↘</span></a>
+          <button class="button button-outline button-large admin-only hidden" data-admin-only id="heroAddBtn" type="button"><span class="plus-icon">+</span> Add class video</button>
+        </div>
+        <div class="hero-proof"><div class="avatar-stack" aria-hidden="true"><span>G</span><span>N</span><span>S</span></div><span>Made for focused learning</span><span class="proof-dot">·</span><span class="proof-muted">by G. Niwan Sathsara</span></div>
+      </div>
+      <div class="hero-visual" aria-label="Illustration of a study video library">
+        <div class="visual-orbit orbit-a"></div><div class="visual-orbit orbit-b"></div>
+        <div class="floating-chip chip-top"><span class="chip-icon chip-play">▶</span><span><b>Class recordings</b><small>All in one library</small></span></div>
+        <div class="floating-chip chip-bottom"><span class="chip-icon chip-bookmark">♡</span><span><b>Save for later</b><small>Your revision list</small></span></div>
+        <div class="hero-device">
+          <div class="device-top"><span class="device-dots"><i></i><i></i><i></i></span><span class="device-tag">GNS LIBRARY</span><span class="device-avatar">G</span></div>
+          <div class="device-heading"><span class="mini-overline">YOUR LEARNING SPACE</span><b>Pick up where<br />you left off.</b></div>
+          <div class="device-feature">
+            <div class="feature-art"><div class="art-sun"></div><div class="art-hill hill-a"></div><div class="art-hill hill-b"></div><div class="art-play">▶</div></div>
+            <div class="feature-lines"><span class="line-long"></span><span class="line-short"></span><div><span class="tiny-pill"></span><span class="tiny-pill pale"></span></div></div>
+          </div>
+          <div class="device-list"><span class="list-dot dot-blue">∑</span><span class="list-lines"><i></i><i></i></span><span class="list-time">VIDEO</span></div>
+          <div class="device-list"><span class="list-dot dot-violet">✳</span><span class="list-lines"><i></i><i></i></span><span class="list-time">NOTES</span></div>
+        </div>
+        <div class="decor-star star-a">✳</div><div class="decor-star star-b">✦</div><div class="decor-spark spark-a"></div><div class="decor-spark spark-b"></div>
+      </div>
+      <div class="hero-bottom-note"><span class="note-line"></span><span>Less searching. More understanding.</span></div>
+    </section>
+
+    <section class="quick-stats wrap" aria-label="Library overview">
+      <div class="stat-item"><span class="stat-icon blue-icon">▤</span><span class="stat-copy"><strong id="statVideos">0</strong><small>Videos in library</small></span></div>
+      <div class="stat-item"><span class="stat-icon purple-icon">◈</span><span class="stat-copy"><strong id="statSubjects">0</strong><small>Subjects covered</small></span></div>
+      <div class="stat-item"><span class="stat-icon peach-icon">♡</span><span class="stat-copy"><strong id="statSaved">0</strong><small>Saved for later</small></span></div>
+      <div class="stat-footnote"><span class="live-pulse"></span> Your learning library, at your pace</div>
+    </section>
+
+    <section class="member-stats wrap admin-only hidden" data-admin-only aria-label="GNS Class Library member statistics">
+      <div class="member-stats-heading">
+        <span class="eyebrow">THE COMMUNITY</span>
+        <h2>Our study community</h2>
+        <p>See how many accounts are registered and how many members are currently active.</p>
+      </div>
+      <div class="member-stats-counters">
+        <article class="member-stat-card">
+          <span class="member-stat-icon member-stat-online" aria-hidden="true">●</span>
+          <span class="member-stat-copy"><strong id="statOnline">—</strong><small>Live online now</small></span>
+        </article>
+        <article class="member-stat-card">
+          <span class="member-stat-icon member-stat-registered" aria-hidden="true">♙</span>
+          <span class="member-stat-copy"><strong id="statRegistered">—</strong><small>Total registered accounts</small></span>
+        </article>
+      </div>
+      <p class="member-stats-note"><span class="live-pulse" aria-hidden="true"></span><span id="memberStatsNoteText">Sign in to view live member counts.</span></p>
+    </section>
+
+    <section class="library-section wrap page-view-hidden" id="library" aria-labelledby="library-title">
+      <div class="section-heading">
+        <div><div class="eyebrow section-eyebrow">THE COLLECTION</div><h2 id="library-title">Class video library<span class="heading-period">.</span></h2><p class="section-subtitle">Find a lesson, revisit a topic or save a video for your next study session.</p></div>
+        <button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+      </div>
+      <div class="library-toolbar">
+        <label class="search-box" for="searchInput"><span class="search-symbol" aria-hidden="true"></span><input id="searchInput" type="search" placeholder="Search topics, teachers, subjects…" autocomplete="off" /><kbd>⌕</kbd></label>
+        <div class="toolbar-right"><label class="sort-wrap" for="sortSelect"><span>Sort:</span><select id="sortSelect"><option value="newest">Recently added</option><option value="oldest">Oldest first</option><option value="az">Title A–Z</option></select></label><button class="icon-button" id="favoritesToggle" type="button" aria-pressed="false" title="Show saved videos"><span>♡</span></button></div>
+      </div>
+      <div class="filter-row" id="subjectFilters" aria-label="Filter by subject"><button class="filter-chip active" data-subject="all" type="button">All videos <span id="allCount">0</span></button></div>
+      <div class="result-line"><span id="resultsLabel">Getting your library ready…</span><button class="text-button hidden" id="clearFilters" type="button">Clear filters <span>×</span></button></div>
+      <div class="video-grid" id="videoGrid" aria-live="polite"></div>
+      <div class="empty-state" id="emptyState">
+        <div class="empty-illustration"><div class="empty-circle circle-one"></div><div class="empty-circle circle-two"></div><div class="empty-video"><span>▶</span></div><div class="empty-spark">✦</div></div>
+        <h3>Your next great lesson starts here.</h3>
+        <p>No class videos have been added yet. Paste a YouTube lesson link to begin building your library.</p>
+        <button class="button button-primary admin-only hidden" data-admin-only id="emptyAddBtn" type="button"><span class="plus-icon">+</span> Add your first video</button>
+        <small class="empty-tip">Tip: use a shareable YouTube video link, not a private classroom link.</small>
+      </div>
+    </section>
+
+    <section class="subjects-section page-view-hidden" id="subjects">
+      <div class="wrap subjects-inner"><div class="subjects-copy"><div class="eyebrow">MAKE IT YOURS</div><h2>Every subject.<br /><span>One study habit.</span></h2><p>Keep lessons organised by subject so it is easier to find what you need before a class, a test or an exam.</p><button class="text-link admin-only hidden" data-admin-only id="subjectsAddBtn" type="button">Start building your library <span>↗</span></button></div>
+        <div class="subject-cards">
+          <button class="subject-card subject-physics" type="button" data-quick-subject="Physics"><span class="subject-card-top"><span class="subject-symbol">∑</span><span class="subject-arrow">↗</span></span><strong>Physics</strong><small>Concepts made clear</small><span class="subject-count" data-subject-count="Physics">0 lessons</span><span class="subject-decoration physics-decoration">∫</span></button>
+          <button class="subject-card subject-chemistry" type="button" data-quick-subject="Chemistry"><span class="subject-card-top"><span class="subject-symbol">⚗</span><span class="subject-arrow">↗</span></span><strong>Chemistry</strong><small>Reactions to revision</small><span class="subject-count" data-subject-count="Chemistry">0 lessons</span><span class="subject-decoration chemistry-decoration">✣</span></button>
+          <button class="subject-card subject-biology" type="button" data-quick-subject="Biology"><span class="subject-card-top"><span class="subject-symbol">⌬</span><span class="subject-arrow">↗</span></span><strong>Biology</strong><small>Understand living systems</small><span class="subject-count" data-subject-count="Biology">0 lessons</span><span class="subject-decoration biology-decoration">❋</span></button>
+          <button class="subject-card subject-other" type="button" data-quick-subject="Other"><span class="subject-card-top"><span class="subject-symbol">✎</span><span class="subject-arrow">↗</span></span><strong>Other subjects</strong><small>Build your own collection</small><span class="subject-count" data-subject-count="Other">0 lessons</span><span class="subject-decoration other-decoration">✦</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="about-page wrap page-view-hidden" id="about" aria-labelledby="about-main-title">
+  <header class="about-intro-card">
+    <span class="eyebrow">ABOUT GNS CLASS LIBRARY</span>
+    <h2 id="about-main-title">A free, student-built space for learning and A/L preparation.</h2>
+    <p>GNS Class Library is an independent student project created to help learners find, organise and revisit useful class lessons in one convenient place. The service is provided completely free of charge to support educational progress. The website organises lesson links and embedded resources; it does not claim to create or own third-party lessons.</p>
+  </header>
+
+  <section class="about-free-card" aria-labelledby="about-free-title">
+    <div class="about-section-icon" aria-hidden="true">✦</div>
+    <div>
+      <span class="about-card-kicker">OPEN ACCESS · STUDENT PROJECT</span>
+      <h3 id="about-free-title">Completely free to use.</h3>
+      <p>No subscription, membership fee or payment is required to use GNS Class Library. It was built by a student to make useful learning links easier to discover and organise. Please use the resources responsibly and in support of your own learning.</p>
+    </div>
+  </section>
+
+  <section class="about-rights-notice" aria-labelledby="about-rights-title">
+    <div class="about-rights-symbol" aria-hidden="true">©</div>
+    <div>
+      <span class="about-card-kicker">COPYRIGHT &amp; CONTENT OWNERSHIP</span>
+      <h3 id="about-rights-title">All rights to the original videos and materials belong to their respective teachers and rights holders.</h3>
+      <p class="about-rights-emphasis" style="color:#b42332 !important; font-size:15px; font-weight:800; line-height:1.85;">Every class video, recording, lesson, worksheet, presentation and linked learning resource remains the property of its respective teacher, creator and/or copyright owner. All rights in those materials belong to their respective owners. GNS Class Library does not claim ownership of third-party content.</p>
+      <p>Links or embeds are provided to help students find educational resources. Listing a resource does not transfer ownership or grant permission to download, copy, re-upload, sell, alter or redistribute it. Users must respect the original owner's rights and the applicable platform terms.</p>
+      <p>If you are a teacher, creator or rights holder and believe a link or embed should be reviewed or removed, contact us at <a href="mailto:gnsclasslibrary@gmail.com" style="color:#a51e2d; font-weight:800; text-decoration:underline;">gnsclasslibrary@gmail.com</a>. Please include the relevant URL, the resource title and a brief explanation of your request. We will review genuine requests promptly and remove or disable the link where appropriate. This process does not limit any rights or remedies available under applicable law.</p>
+    </div>
+  </section>
+
+  <section class="about-free-card" aria-labelledby="about-disclaimer-title">
+    <div class="about-section-icon" aria-hidden="true">ⓘ</div>
+    <div>
+      <span class="about-card-kicker">DISCLAIMER</span>
+      <h3 id="about-disclaimer-title">Educational information and third-party links.</h3>
+      <p>GNS Class Library is an independent student project and does not create or independently verify every linked lesson. We do not guarantee that third-party videos will always remain available, accurate, complete, current or suitable for every learner. Content may be changed, restricted or removed by its original publisher at any time. Use these resources alongside guidance from your teachers, textbooks and your own practice. To the extent permitted by applicable law, the website and its links are provided on an “as available” basis. Nothing in this notice excludes a responsibility or right that cannot lawfully be excluded.</p>
+    </div>
+  </section>
+
+  <section class="about-free-card" aria-labelledby="about-terms-title">
+    <div class="about-section-icon" aria-hidden="true">✓</div>
+    <div>
+      <span class="about-card-kicker">TERMS OF USE</span>
+      <h3 id="about-terms-title">Use the library fairly and responsibly.</h3>
+      <p>By using GNS Class Library, you agree to use it lawfully and for legitimate educational purposes. Do not use the service to harass others, interfere with the website, attempt unauthorised access, bypass security controls, submit harmful links, or misuse another person's account.</p>
+      <p>Do not download, copy, re-upload, sell or redistribute videos or learning materials unless you have the necessary permission or a legal right to do so. Always follow the original content owner's instructions and the terms of the platform hosting the material.</p>
+      <p>Access may be restricted or an account may be suspended where misuse, security concerns or repeated breaches of these terms are reasonably suspected. Because this is a free student project, its features, availability and content may change or be discontinued. Where reasonably practicable, significant changes will be communicated through the website.</p>
+    </div>
+  </section>
+
+  <section class="about-free-card" aria-labelledby="about-privacy-title">
+    <div class="about-section-icon" aria-hidden="true">♢</div>
+    <div>
+      <span class="about-card-kicker">PRIVACY POLICY</span>
+      <h3 id="about-privacy-title">Your account information and privacy.</h3>
+      <p>If you register or sign in, Firebase Authentication may process information such as your email address, account identifier and, when supplied by your sign-in provider, your display name. Authentication credentials are handled by Firebase; the site creator does not receive or store your plain-text password.</p>
+      <p>The site does not sell personal information. Firebase/Google may process account and technical data as service providers under their applicable terms and privacy policies. The site may use a Firebase account identifier and timestamps to operate sign-in features and calculate aggregate registered-member or live-online counts. Email addresses and passwords are not intended to be displayed in those public counters.</p>
+      <p>Please do not submit sensitive personal information through the website. For questions or requests concerning your account information, contact <a href="mailto:gnsclasslibrary@gmail.com" style="color:#526fe5; font-weight:800; text-decoration:underline;">gnsclasslibrary@gmail.com</a>. Requests will be reviewed in light of the service's technical capabilities and applicable law.</p>
+    </div>
+  </section>
+
+  <section class="about-al-guide" aria-labelledby="about-al-title">
+    <div class="about-al-heading">
+      <span class="eyebrow">YOUR A/L STUDY JOURNEY</span>
+      <h3 id="about-al-title">Use these resources purposefully and work towards A/L success.</h3>
+      <p>Videos are most useful when they become part of a steady study plan. Use the library to support your learning—not as a replacement for your teachers, textbooks or your own practice.</p>
+    </div>
+    <div class="about-al-steps">
+      <article><span>01</span><div><strong>Plan by subject and topic</strong><p>Choose a relevant playlist and set a realistic weekly target.</p></div></article>
+      <article><span>02</span><div><strong>Learn actively</strong><p>Pause when needed, make your own notes and revisit concepts you find difficult.</p></div></article>
+      <article><span>03</span><div><strong>Practise what you learn</strong><p>Combine each lesson with textbook exercises, past-paper questions and timed practice.</p></div></article>
+      <article><span>04</span><div><strong>Stay consistent and ask for guidance</strong><p>Review your progress regularly, follow your teachers' advice and keep moving forward step by step.</p></div></article>
+    </div>
+    <p class="about-al-closing">Small, consistent efforts can make a meaningful difference. Use the resources wisely, protect your study time and keep working towards your goals.</p>
+  </section>
+
+  <section class="about-free-card" aria-labelledby="about-contact-title">
+    <div class="about-section-icon" aria-hidden="true">✉</div>
+    <div>
+      <span class="about-card-kicker">CONTACT &amp; REMOVAL REQUESTS</span>
+      <h3 id="about-contact-title">Need to get in touch?</h3>
+      <p>For copyright or content-removal requests, privacy questions, corrections, technical issues or general feedback, email the site creator. For content requests, please include the page or video URL and enough detail for us to review the matter.</p>
+      <p><a href="mailto:gnsclasslibrary@gmail.com" style="color:#526fe5; font-weight:800; font-size:16px; text-decoration:underline;">gnsclasslibrary@gmail.com</a></p>
+    </div>
+  </section>
+
+  <!-- Original About note retained at the end, as requested. -->
+  <section class="about-section" aria-label="Original About note">
+    <div class="about-mark"><img src="gns-logo.svg" alt="GNS Class Library logo" /></div>
+    <div class="about-text">
+      <div class="eyebrow">A LITTLE NOTE</div>
+      <h2>Built to make learning easier.</h2>
+      <p>GNS Class Library is a learning-link organiser made for students to collect useful lessons in one clean, searchable place.</p>
+    </div>
+    <div class="creator-card">
+      <span class="creator-label" style="font-size:10px; letter-spacing:1.7px;">CREATED BY</span>
+      <strong style="font-size:clamp(20px, 2.4vw, 25px); line-height:1.25;">G. Niwan Sathsara</strong>
+      <span class="creator-sub" style="font-size:13px; line-height:1.6;">A student-built study space <span>✦</span></span>
+    </div>
+  </section>
+</section>
+  </main>
+
+  <footer class="site-footer"><div class="wrap footer-inner"><a class="footer-brand" href="index.html" data-page-target="home"><img src="gns-logo.svg" alt="" /><span>GNS Class Library</span></a><span class="footer-note">Learn together. Grow together.</span><span class="footer-copy">© <span id="yearNow"></span> G. Niwan Sathsara</span></div><div class="wrap permission-note">Please only share or publish class recordings and links that you have permission to distribute. Private or restricted class materials should stay private.</div></footer>
+
+  <div class="modal-backdrop hidden" id="addModal" role="presentation">
+    <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head"><div><span class="modal-eyebrow">GROW THE COLLECTION</span><h2 id="modalTitle">Add a class video</h2><p>Keep a useful lesson one search away.</p></div><button class="modal-close" data-close-modal type="button" aria-label="Close dialog">×</button></div>
+      <form id="addVideoForm">
+        <label class="field-label" for="videoTitle">Video title <span>*</span></label><input class="form-control" id="videoTitle" name="title" type="text" placeholder="e.g. Mechanics — Introduction" maxlength="100" required />
+        <label class="field-label" for="videoMainPlaylist">
+  Main Playlist <span>*</span>
+</label>
+<input
+  class="form-control"
+  id="videoMainPlaylist"
+  name="mainPlaylist"
+  type="text"
+  maxlength="80"
+  placeholder="e.g. Homework"
+  required
+>
+       <label class="field-label" for="videoPlaylist">
+  Playlist / lesson name <span>*</span>
+</label>
+<input
+  class="form-control"
+  id="videoPlaylist"
+  name="playlist"
+  type="text"
+  placeholder="e.g. Mechanics — Lesson 01"
+  maxlength="80"
+  required
+/>
+<p class="field-hint">
+  Use the same playlist name for every video in this lesson.
+</p> <div class="form-row"><div><label class="field-label" for="videoSubject">Subject <span>*</span></label><select class="form-control" id="videoSubject" name="subject" required><option value="" disabled selected>Choose subject</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Combined Maths</option><option>ICT</option><option>English</option><option>Other</option></select></div><div><label class="field-label" for="videoTeacher">Teacher / class <small>optional</small></label><input class="form-control" id="videoTeacher" name="teacher" type="text" placeholder="e.g. Sir's revision class" maxlength="80" /></div></div>
+        <label class="field-label" for="videoUrl">YouTube video link <span>*</span></label><div class="input-with-icon"><span>↗</span><input class="form-control" id="videoUrl" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required /></div><p class="field-hint">Use a public or unlisted link that viewers are allowed to access. Private videos will not play for everyone.</p>
+        <label class="field-label" for="videoPassword">Video viewing password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoPassword" name="videoPassword" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="Set a password for this lesson" /><button class="password-toggle-btn" id="toggleVideoPassword" type="button" aria-controls="videoPassword" aria-pressed="false">Show</button></div><p class="field-hint">Students must enter this password before the lesson opens. Use a password you can safely share with your class.</p>
+        <label class="field-label" for="videoDescription">Short note <small>optional</small></label><textarea class="form-control textarea" id="videoDescription" name="description" rows="2" maxlength="180" placeholder="What will students learn in this video?"></textarea>
+        <div class="form-consent"><span class="consent-icon">✓</span><p>I have permission to share this video link with the intended audience.</p></div>
+        <div class="form-error hidden" id="formError" role="alert"></div>
+        <div class="modal-actions"><button class="button button-outline" data-close-modal type="button">Cancel</button><button class="button button-primary" type="submit">Add to library <span>↗</span></button></div>
+      </form>
+      <p class="modal-storage-note"><span>ⓘ</span> Videos you add here are published to the shared online library. Only the authorised site owner can add or remove videos.</p>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="playerModal" role="presentation"><section class="player-panel" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><div><span id="playerSubject" class="player-subject">LESSON</span><h2 id="playerTitle">Class video</h2><p id="playerTeacher"></p></div><button class="modal-close" data-close-player type="button" aria-label="Close video">×</button></div><div class="player-frame-wrap"><iframe id="videoFrame" title="YouTube lesson player" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="player-foot"><p id="playerDescription"></p><a id="openYoutubeLink" class="text-link" href="#" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></div></section></div>
+
+  <div class="modal-backdrop hidden" id="videoPasswordModal" role="presentation"><section class="modal-panel video-password-panel" role="dialog" aria-modal="true" aria-labelledby="videoPasswordTitle"><div class="modal-head"><div><span class="modal-eyebrow">LOCKED VIDEO</span><h2 id="videoPasswordTitle">Enter video password</h2><p id="videoPasswordVideoTitle">Enter the password to watch this lesson.</p></div><button class="modal-close" id="closeVideoPasswordModal" type="button" aria-label="Close password dialog">×</button></div><form id="videoPasswordForm"><label class="field-label" for="videoUnlockPassword">Video password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoUnlockPassword" name="password" type="password" minlength="1" maxlength="128" autocomplete="current-password" placeholder="Enter password" required /><button class="password-toggle-btn" id="toggleVideoUnlockPassword" type="button" aria-controls="videoUnlockPassword" aria-pressed="false">Show</button></div><div class="form-error hidden" id="videoPasswordError" role="alert"></div><div class="modal-actions"><button class="button button-outline" id="cancelVideoPassword" type="button">Cancel</button><button class="button button-primary" type="submit">Unlock video <span>↗</span></button></div></form></section></div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-check">✓</span><span id="toastText">Done</span></div>
+  <input class="hidden" type="file" id="importFile" accept="application/json,.json" />
+  <div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
+    <section class="modal-panel user-auth-panel" role="dialog" aria-modal="true" aria-labelledby="userAuthTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">WELCOME TO GNS CLASS LIBRARY</span>
+          <h2 id="userAuthTitle">Login</h2>
+          <p id="userAuthDescription">Sign in to explore your class playlists.</p>
+        </div>
+        <button class="modal-close" id="userAuthCloseIcon" type="button" aria-label="Close login dialog">×</button>
+      </div>
+      <form id="userAuthForm" class="user-auth-form">
+        <label class="field-label" for="userAuthEmail">Email address</label>
+        <input class="form-control" id="userAuthEmail" type="email" autocomplete="email" placeholder="Enter your email" required>
+        <label class="field-label" for="userAuthPassword">Password</label>
+        <input class="form-control" id="userAuthPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required>
+        <p id="userAuthMessage" class="user-auth-message" role="status" aria-live="polite"></p>
+        <button class="button button-primary user-auth-submit" id="userAuthSubmit" type="submit">Login</button>
+        <button class="button button-quiet user-auth-toggle" id="userAuthToggle" type="button">Create a new account</button>
+        <div class="auth-divider"><span>or continue with</span></div>
+        <button class="button button-outline user-auth-google" id="userAuthGoogleBtn" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
+        <p class="user-auth-admin-note">Site owner: use your authorised Google account with this same button to access Admin tools.</p>
+        <button class="text-button user-auth-reset" id="userAuthReset" type="button">Forgot password?</button>
+        <p class="user-auth-footnote">Library access requires an account. Video publishing tools are reserved for the authorised site owner.</p>
+      </form>
+    </section>
+  </div>
+  <script src="scroll-reveal.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

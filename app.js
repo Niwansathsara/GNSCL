@@ -15,6 +15,79 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 (() => {
   'use strict';
 
+  // GNS Multi-page routes: every former popup/window now has its own HTML page.
+  const routeFiles = {
+    home: 'index.html', library: 'library.html', subjects: 'subjects.html', about: 'about.html',
+    login: 'login.html', 'add-video': 'add-video.html', 'main-playlist': 'main-playlist.html',
+    playlist: 'playlist.html', watch: 'watch.html', 'unlock-video': 'unlock-video.html'
+  };
+  const routeParams = new URLSearchParams(window.location.search);
+  const routeFilename = (window.location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const routeFromFile = Object.keys(routeFiles).find((key) => routeFiles[key] === routeFilename) || 'home';
+  const pageRoute = document.body.dataset.pageRoute || routeFromFile;
+  const protectedRoutes = new Set(['library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video', 'add-video']);
+  let routeActionKey = '';
+
+  function routeUrl(route, params = {}) {
+    const filename = routeFiles[route] || routeFiles.home;
+    const url = new URL(filename, window.location.href);
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && String(value) !== '') url.searchParams.set(key, String(value));
+    });
+    return `${url.pathname}${url.search}`;
+  }
+
+  function goToRoute(route, params = {}, replace = false) {
+    const target = routeUrl(route, params);
+    if (replace) window.location.replace(target);
+    else window.location.assign(target);
+  }
+
+  function currentRelativeUrl() {
+    return `${window.location.pathname}${window.location.search}`;
+  }
+
+  function rememberReturn(key, fallback = 'library.html') {
+    try { sessionStorage.setItem(`gns-return-${key}`, currentRelativeUrl()); } catch (_) { /* Private browsing may block storage. */ }
+    return fallback;
+  }
+
+  function returnToSaved(key, fallbackRoute = 'library') {
+    let target = '';
+    try { target = sessionStorage.getItem(`gns-return-${key}`) || ''; sessionStorage.removeItem(`gns-return-${key}`); } catch (_) { /* Use fallback. */ }
+    const allowed = new Set(Object.values(routeFiles));
+    if (target) {
+      try {
+        const url = new URL(target, window.location.href);
+        const basePath = new URL('.', window.location.href).pathname;
+        if (url.origin === window.location.origin && url.pathname.startsWith(basePath) && allowed.has(url.pathname.split('/').pop())) {
+          window.location.assign(`${url.pathname}${url.search}`);
+          return;
+        }
+      } catch (_) { /* Use fallback. */ }
+    }
+    goToRoute(fallbackRoute);
+  }
+
+  function safeLoginDestination() {
+    const fallback = routeUrl('library');
+    const raw = routeParams.get('next') || '';
+    if (!raw) return fallback;
+    try {
+      const url = new URL(raw, window.location.href);
+      const basePath = new URL('.', window.location.href).pathname;
+      const allowed = new Set(Object.values(routeFiles));
+      const file = url.pathname.split('/').pop();
+      if (url.origin !== window.location.origin || !url.pathname.startsWith(basePath) || !allowed.has(file) || file === 'login.html') return fallback;
+      return `${url.pathname}${url.search}`;
+    } catch (_) { return fallback; }
+  }
+
+  function sendToLogin(nextUrl = currentRelativeUrl()) {
+    const params = { next: nextUrl };
+    goToRoute('login', params, true);
+  }
+
   const requiredConfigKeys = ['apiKey', 'authDomain', 'projectId', 'appId'];
   const firebaseConfigured = requiredConfigKeys.every((key) => {
     const value = String(firebaseConfig?.[key] || '').trim();
@@ -101,16 +174,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   if (!Array.isArray(localVideos)) localVideos = [];
   let saved = new Set(readJSON(SAVED_STORAGE, []));
   const openPlaylists = new Set();
-  let activePlaylistKey = null;
-  let activeMainCategoryKey = null;
+  let activePlaylistKey = routeParams.get('playlist') || null;
+  let activeMainCategoryKey = routeParams.get('category') || null;
   let activeSubjectModal = null;
-  let selectedSubject = 'all';
+  let selectedSubject = routeParams.get('subject') || 'all';
   let onlySaved = false;
   let toastTimer;
   let lastFocus = null;
   let pendingPasswordVideo = null;
-  let currentPage = 'home';
-  let activeNavTarget = 'home';
+  let currentPage = pageRoute === 'about' ? 'about' : (pageRoute === 'home' ? 'home' : 'library');
+  let activeNavTarget = pageRoute === 'subjects' ? 'subjects' : currentPage;
   let pendingPageAfterAuth = null;
   let pendingSubjectAfterAuth = null;
   let pendingFromInitialHash = false;
@@ -387,6 +460,13 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
     if (!firebaseConfigured || !auth) {
       loadSharedVideos();
+      if (pageRoute === 'login') {
+        userAuthModal?.classList.remove('hidden');
+        setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
+      } else if (protectedRoutes.has(pageRoute)) {
+        notify('Library access needs Firebase Authentication. Please contact the site owner.');
+        if (pageRoute !== 'home') goToRoute('home', {}, true);
+      }
       return;
     }
 
@@ -394,6 +474,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     startPublicLibraryStatsListener();
 
     onAuthStateChanged(auth, (user) => {
+      const wasSignedIn = Boolean(currentUser);
       currentUser = user || null;
       isAdmin = Boolean(user)
         && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
@@ -404,6 +485,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       if (currentUser) {
         startFirestoreListener();
         startMemberStats(currentUser);
+        if (pageRoute === 'login') {
+          goToLoginDestinationIfReady();
+        }
         if (pendingPageAfterAuth) {
           const requestedPage = pendingPageAfterAuth;
           pendingPageAfterAuth = null;
@@ -427,7 +511,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       } else {
         stopFirestoreListener();
         stopMemberStats();
-        if (currentPage === 'library') {
+        if (protectedRoutes.has(pageRoute) && pageRoute !== 'login') {
+          // Direct visits are returned to the requested page after login; signing out sends the user Home.
+          sendToLogin(wasSignedIn ? routeUrl('home') : currentRelativeUrl());
+          return;
+        }
+        if (pageRoute === 'login') {
+          userAuthModal?.classList.remove('hidden');
+          setUserAuthMode(routeParams.get('mode') === 'register' ? 'register' : 'login');
+        }
+        if (currentPage === 'library' && pageRoute !== 'login') {
           showPage('home', { push: true, scroll: true });
         }
         if (pendingPageAfterAuth) {
@@ -531,6 +624,11 @@ const mainPlaylist = (() => {
   function hasVideoPasswordLock(video) {
     return /^[a-f0-9]{32}$/i.test(String(video?.passwordSalt || ''))
       && /^[a-f0-9]{64}$/i.test(String(video?.passwordHash || ''));
+  }
+
+  function isVideoUnlocked(video) {
+    try { return sessionStorage.getItem(`gns-video-unlocked:${video?.id || ''}`) === 'yes'; }
+    catch (_) { return false; }
   }
 
   function getYoutubeId(url) {
@@ -742,7 +840,11 @@ const mainName = (() => {
     (category) => category.key === activeMainCategoryKey
   );
 
-  if (activeMainCategoryKey && !activeCategory) {
+  if (
+    activeMainCategoryKey &&
+    !activeCategory &&
+    (!firebaseConfigured || hasLoadedSharedVideos || videos.length > 0)
+  ) {
     activeMainCategoryKey = null;
     activeCategory = null;
   }
@@ -751,7 +853,11 @@ const mainName = (() => {
     (lesson) => lesson.key === activePlaylistKey
   );
 
-  if (activePlaylistKey && !activeLesson) {
+  if (
+    activePlaylistKey &&
+    !activeLesson &&
+    (!firebaseConfigured || hasLoadedSharedVideos || videos.length > 0)
+  ) {
     activePlaylistKey = null;
     activeLesson = null;
   }
@@ -834,7 +940,7 @@ const mainName = (() => {
 
   const mainWindow = activeCategory ? `
     <div class="subject-playlists-backdrop" data-close-main-category>
-      <section class="subject-playlists-dialog" role="dialog" aria-modal="true">
+      <section class="subject-playlists-dialog" role="region" aria-label="Main playlist contents">
         <header class="subject-playlists-header">
           <div>
             <span class="playlist-eyebrow">MAIN PLAYLIST</span>
@@ -851,7 +957,7 @@ const mainName = (() => {
 
   const videoWindow = activeLesson ? `
     <div class="playlist-view-backdrop" data-close-lesson-playlist>
-      <section class="playlist-view-dialog" role="dialog" aria-modal="true">
+      <section class="playlist-view-dialog" role="region" aria-label="Lesson playlist videos">
         <header class="playlist-view-header">
           <div>
             <span class="playlist-eyebrow">${safeText(activeCategory.subject)}</span>
@@ -870,11 +976,17 @@ const mainName = (() => {
     </div>
   ` : '';
 
+  if (pageRoute === 'main-playlist') {
+    return mainWindow || '<div class="route-empty-state"><h2>Main playlist not found</h2><p>Return to the library and choose a main playlist.</p><a class="button button-primary" href="library.html">Back to library</a></div>';
+  }
+
+  if (pageRoute === 'playlist') {
+    return videoWindow || '<div class="route-empty-state"><h2>Playlist not found</h2><p>Return to the main playlist and choose a lesson playlist.</p><a class="button button-primary" href="library.html">Back to library</a></div>';
+  }
+
   return `
     <div class="playlist-catalog-root">
       <div class="playlist-catalog-grid">${mainCards}</div>
-      ${mainWindow}
-      ${videoWindow}
     </div>
   `;
 }
@@ -952,9 +1064,86 @@ const mainName = (() => {
     els.favoritesToggle.innerHTML = onlySaved ? '<span>♥</span>' : '<span>♡</span>';
     els.favoritesToggle.title = onlySaved ? 'Show all videos' : 'Show saved videos';
     document.querySelectorAll('.filter-chip').forEach((chip) => chip.classList.toggle('active', chip.dataset.subject === selectedSubject));
+    handlePageRoute();
   }
 
-  function openAddModal(subject = '') {
+  function goToLoginDestinationIfReady() {
+    if (pageRoute !== 'login' || !currentUser) return;
+    goToSafeDestinationAfterLogin();
+  }
+
+  function goToSafeDestinationAfterLogin() {
+    const destination = safeLoginDestination();
+    // Avoid reloading a login page when a browser back/forward restored it.
+    if (destination !== currentRelativeUrl()) window.location.replace(destination);
+  }
+
+  function handlePageRoute() {
+    if (pageRoute === 'login') {
+      if (currentUser) { goToSafeDestinationAfterLogin(); return; }
+      userAuthModal?.classList.remove('hidden');
+      setUserAuthMode(routeParams.get('mode') === 'register' ? 'register' : 'login');
+      if (!firebaseConfigured) setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
+      return;
+    }
+
+    if (protectedRoutes.has(pageRoute) && !currentUser) return;
+
+    if (pageRoute === 'add-video') {
+      if (!isAdmin || !db) {
+        if (currentUser) { notify('Only the verified site administrator can add videos.'); goToRoute('library', {}, true); }
+        return;
+      }
+      const key = 'add-video';
+      if (routeActionKey !== key) {
+        routeActionKey = key;
+        const subject = routeParams.get('subject') || '';
+        openAddModal(subject, true);
+      }
+      return;
+    }
+
+    if (pageRoute === 'unlock-video' || pageRoute === 'watch') {
+      if (firebaseConfigured && !hasLoadedSharedVideos) return;
+      const id = routeParams.get('video') || '';
+      const key = `${pageRoute}:${id}`;
+      if (routeActionKey === key) return;
+      const video = getAllVideos().find((item) => item.id === id);
+      if (!video) {
+        routeActionKey = key;
+        notify('This video could not be found in the library.');
+        goToRoute('library', {}, true);
+        return;
+      }
+      routeActionKey = key;
+      if (pageRoute === 'watch') {
+        if (hasVideoPasswordLock(video) && !isVideoUnlocked(video)) {
+          goToRoute('unlock-video', { video: video.id }, true);
+          return;
+        }
+        openPlayer(video);
+      } else {
+        if (!hasVideoPasswordLock(video) || isVideoUnlocked(video)) {
+          goToRoute('watch', { video: video.id }, true);
+          return;
+        }
+        pendingPasswordVideo = video;
+        els.videoUnlockPassword.value = '';
+        els.videoPasswordError.textContent = '';
+        els.videoPasswordError.classList.add('hidden');
+        els.videoPasswordVideoTitle.textContent = video.title || 'Class video';
+        els.videoPasswordModal.classList.remove('hidden');
+        setTimeout(() => els.videoUnlockPassword.focus(), 25);
+      }
+    }
+  }
+
+ function openAddModal(subject = '', alreadyOnAddPage = false) {
+    if (!alreadyOnAddPage && pageRoute !== 'add-video') {
+      try { sessionStorage.setItem('gns-return-add', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
+      goToRoute('add-video', subject ? { subject } : {});
+      return;
+    }
     if (!isAdmin || !db) {
       notify(firebaseConfigured ? 'Only the authorised site owner can add videos.' : 'Admin uploads are not configured yet. Follow FIREBASE_SETUP_SI.md.');
       return;
@@ -979,23 +1168,16 @@ const mainName = (() => {
     if (els.addModal.classList.contains('hidden') && els.playerModal.classList.contains('hidden')
       && els.videoPasswordModal.classList.contains('hidden')) document.body.style.overflow = '';
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    if (modal === els.addModal && pageRoute === 'add-video') returnToSaved('add', 'library');
   }
 
   function requestVideoPlayback(video) {
-    if (!hasVideoPasswordLock(video)) {
-      openPlayer(video);
-      return;
+    try { sessionStorage.setItem('gns-return-watch', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
+    if (hasVideoPasswordLock(video) && !isVideoUnlocked(video)) {
+      goToRoute('unlock-video', { video: video.id });
+    } else {
+      goToRoute('watch', { video: video.id });
     }
-
-    lastFocus = document.activeElement;
-    pendingPasswordVideo = video;
-    els.videoUnlockPassword.value = '';
-    els.videoPasswordError.textContent = '';
-    els.videoPasswordError.classList.add('hidden');
-    els.videoPasswordVideoTitle.textContent = video.title || 'Class video';
-    els.videoPasswordModal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => els.videoUnlockPassword.focus(), 25);
   }
 
   function closeVideoPasswordModal(keepScrollLocked = false) {
@@ -1007,6 +1189,7 @@ const mainName = (() => {
     if (!keepScrollLocked && els.addModal.classList.contains('hidden')
       && els.playerModal.classList.contains('hidden')) document.body.style.overflow = '';
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    if (!keepScrollLocked && pageRoute === 'unlock-video') returnToSaved('watch', 'library');
   }
 
   async function unlockVideo(event) {
@@ -1036,8 +1219,8 @@ const mainName = (() => {
         return;
       }
 
-      closeVideoPasswordModal(true);
-      openPlayer(video);
+      try { sessionStorage.setItem(`gns-video-unlocked:${video.id}`, 'yes'); } catch (_) { /* Unlock lasts for this page only if storage is unavailable. */ }
+      goToRoute('watch', { video: video.id }, true);
     } catch (error) {
       console.error('Video password check failed:', error);
       els.videoPasswordError.textContent = 'Could not check the password. Please refresh the site and try again.';
@@ -1072,14 +1255,10 @@ const mainName = (() => {
     document.body.appendChild(els.playerModal);
   }
 
-  // Keep the video player above every playlist window.
-  els.playerModal.style.setProperty('position', 'fixed', 'important');
-  els.playerModal.style.setProperty('inset', '0', 'important');
-  els.playerModal.style.setProperty(
-    'z-index',
-    '2147483647',
-    'important'
-  );
+  // On watch.html the player is presented as the page content, not as a floating popup.
+  els.playerModal.style.removeProperty('position');
+  els.playerModal.style.removeProperty('inset');
+  els.playerModal.style.removeProperty('z-index');
 
   els.videoFrame.src =
     `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
@@ -1091,10 +1270,10 @@ const mainName = (() => {
 }
 
   function closePlayer() {
-  els.videoFrame.src = '';
-
-  closeModal(els.playerModal);
-}
+    els.videoFrame.src = '';
+    closeModal(els.playerModal);
+    if (pageRoute === 'watch') returnToSaved('watch', 'library');
+  }
 
   function notify(message) {
     els.toastText.textContent = message;
@@ -1177,9 +1356,9 @@ const mainName = (() => {
       els.search.value = '';
       els.sort.value = 'newest';
       els.addForm.reset();
-      closeModal(els.addModal);
+      els.addModal.classList.add('hidden');
       notify('Video published to the shared library.');
-      document.getElementById('library').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      goToRoute('library', { subject: next.subject });
     } catch (error) {
       console.error('Publishing failed:', error);
       els.formError.textContent = 'Could not publish the video. Check Firestore rules, admin email and sign-in setup.';
@@ -1277,6 +1456,7 @@ const mainName = (() => {
   }
 
   function closeUserAuthModal() {
+    if (pageRoute === 'login') { goToRoute('home'); return; }
     userAuthModal.classList.add('hidden');
     if (els.addModal.classList.contains('hidden') && els.playerModal.classList.contains('hidden')) {
       document.body.style.overflow = '';
@@ -1341,29 +1521,18 @@ const mainName = (() => {
   }
 
   function navigateTo(target) {
-    if (target === 'library' || target === 'subjects') {
-      if (!currentUser) {
-        pendingPageAfterAuth = target;
-        openUserAuthModal('login', target, true);
-        if (!firebaseConfigured) {
-          setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
-        }
-        return;
-      }
-      if (pendingSubjectAfterAuth) {
-        selectedSubject = pendingSubjectAfterAuth;
-        pendingSubjectAfterAuth = null;
-      }
-      showPage(target, { push: true, scroll: true });
+    if (target === 'home' || target === 'about') {
+      goToRoute(target);
       return;
     }
-    pendingPageAfterAuth = null;
-    if (target === 'home' || target === 'about') {
-      showPage(target, { push: true, scroll: true });
+    if (target === 'library' || target === 'subjects') {
+      const destination = routeUrl(target, target === 'library' && selectedSubject !== 'all' ? { subject: selectedSubject } : {});
+      if (!currentUser) { sendToLogin(destination); return; }
+      goToRoute(target, target === 'library' && selectedSubject !== 'all' ? { subject: selectedSubject } : {});
     }
   }
 
-  els.userAuthBtn.addEventListener('click', () => openUserAuthModal('login', 'library'));
+  els.userAuthBtn.addEventListener('click', () => sendToLogin(routeUrl('library')));
   userAuthToggle.addEventListener('click', () => setUserAuthMode(userAuthMode === 'login' ? 'register' : 'login'));
   userAuthCloseIcon.addEventListener('click', closeUserAuthModal);
 
@@ -1391,6 +1560,7 @@ const mainName = (() => {
       userAuthModal.classList.add('hidden');
       document.body.style.overflow = '';
       userAuthForm.reset();
+      if (pageRoute === 'login') goToSafeDestinationAfterLogin();
     } catch (error) {
       userInitiatedAuthInProgress = false;
       console.error('User authentication failed:', error);
@@ -1420,7 +1590,8 @@ const mainName = (() => {
       await signInWithPopup(auth, new GoogleAuthProvider());
       userAuthModal.classList.add('hidden');
       document.body.style.overflow = '';
-      notify('Google sign-in successful. Click “Explore the library” to continue.');
+      if (pageRoute === 'login') goToSafeDestinationAfterLogin();
+      notify('Google sign-in successful.');
     } catch (error) {
       userInitiatedAuthInProgress = false;
       console.error('Google sign-in failed:', error);
@@ -1543,41 +1714,32 @@ els.filters.addEventListener('click', (event) => {
   els.videoGrid.addEventListener('click', (event) => {
   const closeMain = event.target.closest('[data-close-main-category]');
 
-if (closeMain && (
-  closeMain.tagName === 'BUTTON' ||
-  event.target === closeMain
-)) {
-  activeMainCategoryKey = null;
-  activePlaylistKey = null;
-  render();
+if (closeMain && (closeMain.tagName === 'BUTTON' || event.target === closeMain)) {
+  returnToSaved('main', 'library');
   return;
 }
 
 const openMain = event.target.closest('[data-open-main-category]');
-
 if (openMain) {
-  activeMainCategoryKey = openMain.dataset.openMainCategory;
-  activePlaylistKey = null;
-  render();
+  try { sessionStorage.setItem('gns-return-main', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
+  goToRoute('main-playlist', { category: openMain.dataset.openMainCategory, subject: selectedSubject });
   return;
 }
 
 const closeLesson = event.target.closest('[data-close-lesson-playlist]');
-
-if (closeLesson && (
-  closeLesson.tagName === 'BUTTON' ||
-  event.target === closeLesson
-)) {
-  activePlaylistKey = null;
-  render();
+if (closeLesson && (closeLesson.tagName === 'BUTTON' || event.target === closeLesson)) {
+  returnToSaved('playlist', 'library');
   return;
 }
 
 const openLesson = event.target.closest('[data-open-lesson-playlist]');
-
 if (openLesson) {
-  activePlaylistKey = openLesson.dataset.openLessonPlaylist;
-  render();
+  try { sessionStorage.setItem('gns-return-playlist', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
+  goToRoute('playlist', {
+    category: routeParams.get('category') || activeMainCategoryKey || '',
+    playlist: openLesson.dataset.openLessonPlaylist,
+    subject: selectedSubject
+  });
   return;
 }
     const saveButton = event.target.closest('[data-save]');
@@ -1611,14 +1773,8 @@ if (playButton) {
   document.querySelectorAll('[data-quick-subject]').forEach((button) => button.addEventListener('click', () => {
     const subject = button.dataset.quickSubject;
     onlySaved = false;
-    if (!currentUser) {
-      pendingSubjectAfterAuth = subject;
-      navigateTo('library');
-      return;
-    }
-    selectedSubject = subject;
-    navigateTo('library');
-    render();
+    if (!currentUser) { sendToLogin(routeUrl('library', { subject })); return; }
+    goToRoute('library', { subject });
   }));
   els.importFile.addEventListener('change', () => importLibraryFile(els.importFile.files?.[0]));
 
@@ -1671,17 +1827,20 @@ if (playButton) {
   setupPasswordToggle('videoUnlockPassword', 'toggleVideoUnlockPassword');
 
   document.getElementById('yearNow').textContent = String(new Date().getFullYear());
-  document.body.dataset.activePage = 'home';
+  document.body.dataset.activePage = pageRoute === 'home' ? 'home' : (pageRoute === 'about' ? 'about' : 'library');
+  document.body.dataset.pageRoute = pageRoute;
+  document.querySelectorAll('.main-nav [data-page-target]').forEach((link) => {
+    const activeTarget = pageRoute === 'subjects' ? 'subjects' : (pageRoute === 'about' ? 'about' : (pageRoute === 'home' ? 'home' : 'library'));
+    link.classList.toggle('active', link.dataset.pageTarget === activeTarget);
+  });
+  const routeTitles = {
+    home: 'GNS Class Library', library: 'Library | GNS Class Library', subjects: 'Subjects | GNS Class Library',
+    about: 'About | GNS Class Library', login: 'Login | GNS Class Library', 'add-video': 'Add a video | GNS Class Library',
+    'main-playlist': 'Main Playlist | GNS Class Library', playlist: 'Playlist | GNS Class Library',
+    watch: 'Watch Video | GNS Class Library', 'unlock-video': 'Unlock Video | GNS Class Library'
+  };
+  document.title = routeTitles[pageRoute] || routeTitles.home;
   applyAdminControls();
   render();
-
-  const initialTarget = String(location.hash || '#top').slice(1);
-  if (initialTarget === 'about') {
-    showPage('about', { push: false, scroll: false });
-  } else if (initialTarget === 'library' || initialTarget === 'subjects') {
-    pendingPageAfterAuth = initialTarget;
-    pendingFromInitialHash = true;
-  }
-
   initializeAdminAccess();
 })();
