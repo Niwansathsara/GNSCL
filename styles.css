@@ -1576,10 +1576,6 @@ footer,
     padding: 15px !important;
   }
 }
-  #playerModal[popover="manual"] {
-    padding: 12px !important;
-  }
-}
 /* Restore the original centered video player above playlists */
 #playerModal[popover="manual"]:popover-open {
   position: fixed !important;
@@ -2489,4 +2485,211 @@ body[data-page-route="unlock-video"],
 body[data-page-route="watch"] {
   overflow-x: hidden !important;
   overflow-y: auto !important;
+}
+
+/* =============================================================
+   GNS — genuine full-page routes (no popup/window frame)
+   ============================================================= */
+body[data-page-route="main-playlist"] #videoGrid,
+body[data-page-route="playlist"] #videoGrid {
+  display: block !important;
+  width: 100% !important;
+  min-height: 55vh;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+body[data-page-route="main-playlist"] .subject-playlists-backdrop,
+body[data-page-route="playlist"] .playlist-view-backdrop {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.playlist-route-page {
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: clamp(28px, 4vw, 56px) 0 clamp(54px, 7vw, 90px);
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+.playlist-route-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 26px;
+  color: #667590;
+  font-size: 13px;
+  font-weight: 700;
+  transition: color .18s ease, transform .18s ease;
+}
+.playlist-route-back:hover {
+  color: #4c70f0;
+  transform: translateX(-2px);
+}
+
+.playlist-route-header {
+  position: relative;
+  display: block;
+  margin: 0 0 26px !important;
+  padding: 0 0 23px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e7ebf5 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.playlist-route-header h1 {
+  margin: 8px 0 7px;
+  color: #1f2c48;
+  font: 800 clamp(28px, 4vw, 42px)/1.16 Manrope, sans-serif;
+  letter-spacing: -1.2px;
+  overflow-wrap: anywhere;
+}
+.playlist-route-header p {
+  margin: 0;
+  color: #7b879e;
+  font-size: 14px;
+}
+.playlist-route-count {
+  display: inline-flex;
+  margin-top: 14px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #5269c8;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.route-loading-state {
+  width: min(600px, calc(100% - 32px));
+  min-height: 260px;
+  margin: 42px auto 70px;
+  padding: 35px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.route-loading-state h2 {
+  margin: 16px 0 5px;
+  color: #263654;
+  font: 800 21px Manrope, sans-serif;
+}
+.route-loading-state p {
+  margin: 0;
+  color: #8a96ab;
+  font-size: 13px;
+}
+.route-loading-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #e8edff;
+  border-top-color: #627bed;
+  border-radius: 50%;
+  animation: gns-route-spin .8s linear infinite;
+}
+@keyframes gns-route-spin { to { transform: rotate(360deg); } }
+
+/* Standalone forms/player use the page canvas, not a floating modal card. */
+body[data-page-route="login"] .user-auth-backdrop,
+body[data-page-route="add-video"] #addModal,
+body[data-page-route="unlock-video"] #videoPasswordModal,
+body[data-page-route="watch"] #playerModal {
+  width: min(1160px, 100%) !important;
+  min-height: calc(100vh - 88px) !important;
+  margin: 0 auto !important;
+  padding: clamp(34px, 5vw, 68px) 28px !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+body[data-page-route="login"] .user-auth-panel,
+body[data-page-route="add-video"] #addModal .modal-panel,
+body[data-page-route="unlock-video"] .video-password-panel,
+body[data-page-route="watch"] .player-panel {
+  width: min(100%, 920px) !important;
+  max-width: 920px !important;
+  margin: 0 auto !important;
+  padding: clamp(10px, 2vw, 22px) 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+body[data-page-route="login"] .user-auth-panel { max-width: 620px !important; }
+body[data-page-route="unlock-video"] .video-password-panel { max-width: 620px !important; }
+body[data-page-route="watch"] .player-panel { max-width: 1000px !important; }
+body[data-page-route="login"] .modal-close,
+body[data-page-route="add-video"] .modal-close,
+body[data-page-route="unlock-video"] .modal-close,
+body[data-page-route="watch"] .modal-close,
+body[data-page-route="main-playlist"] .subject-playlists-close,
+body[data-page-route="playlist"] .playlist-view-close {
+  display: none !important;
+}
+body[data-page-route="watch"] .player-head {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e7ebf5;
+}
+body[data-page-route="watch"] .player-frame-wrap {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* Keep the reveal motion consistent on every content page.
+   This is the slow, smooth home-page rise, not a popup entrance. */
+@keyframes gnsHomePageRise {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.gns-home-reveal:not(.is-revealed) {
+  opacity: 0 !important;
+  animation: none !important;
+}
+.gns-home-reveal.is-revealed {
+  opacity: 1 !important;
+  animation: gnsHomePageRise 25s linear var(--gns-reveal-delay, 0ms) both !important;
+  will-change: opacity, transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gns-home-reveal,
+  .gns-home-reveal:not(.is-revealed),
+  .gns-home-reveal.is-revealed {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    will-change: auto !important;
+  }
+  .route-loading-spinner { animation: none !important; }
+}
+
+@media (max-width: 650px) {
+  .playlist-route-page {
+    padding: 24px 0 55px;
+  }
+  .playlist-route-back { margin-bottom: 20px; font-size: 12px; }
+  .playlist-route-header { margin-bottom: 18px !important; padding-bottom: 17px !important; }
+  .playlist-route-header p { font-size: 12px; }
+  body[data-page-route="login"] .user-auth-backdrop,
+  body[data-page-route="add-video"] #addModal,
+  body[data-page-route="unlock-video"] #videoPasswordModal,
+  body[data-page-route="watch"] #playerModal {
+    min-height: calc(100vh - 69px) !important;
+    padding: 24px 16px !important;
+  }
 }

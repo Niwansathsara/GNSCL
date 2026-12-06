@@ -1,6 +1,18 @@
-# GNS Class Library — Multi-page Website
+# GNS Class Library — Full-page multi-page website
 
-This package separates the former popup windows into independent HTML pages while retaining the GNS Class Library visual design and Firebase-powered library flow.
+The site uses separate HTML documents for Home, Library, Subjects, About, Login, Add Video, Main Playlist, Playlist, Watch Video, and Unlock Video.
+
+## Full-page navigation
+
+All route views are ordinary pages, not popup windows. The Main Playlist and Playlist pages use a full-width page layout without a modal backdrop, dialog frame, or close button. Login, Add Video, Unlock Video, and Watch Video are also standalone page layouts. The site header and back links provide navigation between pages.
+
+## Data loading
+
+Playlist pages wait for the first Firestore snapshot (or the `videos.json` request) before deciding whether a playlist exists. This prevents a temporary `Not Found` message from flashing while Firebase data is still loading. A real missing playlist is reported only after the video source has completed loading.
+
+## Animation
+
+`scroll-reveal.js` runs the same home-style scroll reveal on Home, Library, Subjects, and About. The current reveal duration is 25 seconds, with reduced-motion support.
 
 ## Pages
 
@@ -17,14 +29,10 @@ This package separates the former popup windows into independent HTML pages whil
 | Watch video | `watch.html` |
 | Unlock protected video | `unlock-video.html` |
 
-Playlist, video, and subject identifiers are passed using URL query parameters. Return navigation is kept in session storage so closing the player or upload form returns to the page the visitor came from.
-
-## Animation
-
-`scroll-reveal.js` attaches the reveal observer to the home, library, subjects and about content. The CSS animation duration is 0.42 seconds, with a short stagger. The reduced-motion preference disables animation.
+Playlist, video, and subject identifiers are passed using URL query parameters. The Firestore video documents remain remote and are not deleted by this static-file update.
 
 ## Install
 
-Upload the HTML, CSS, JavaScript and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
+Upload the HTML, CSS, JavaScript, and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
 
-The Firestore video documents are stored remotely and are not removed by this static-file update. `videos.json` is intentionally not included, so an existing public JSON catalogue cannot be overwritten by an empty file. Keep your existing `firebase-config.js` if your live site uses a different Firebase project from the saved `gnscl-1291a` configuration in this package.
+Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` is intentionally not included, so an existing public JSON catalogue cannot be overwritten by an empty file.

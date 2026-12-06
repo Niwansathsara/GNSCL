@@ -162,6 +162,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let publicLibraryStatsUnsubscribe = null;
   let publicLibraryStats = null;
   let hasLoadedSharedVideos = false;
+  // Do not show a "not found" message until the first video source has settled.
+  // Playlist pages are populated asynchronously by Firestore (or videos.json).
+  let hasResolvedVideoSource = false;
+  let videoSourceLoadError = false;
   let registeredUsersUnsubscribe = null;
   let presenceUnsubscribe = null;
   let presenceHeartbeatTimer = null;
@@ -227,6 +231,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         if (Array.isArray(data)) sharedVideos = data.map(normalizeVideo).filter(Boolean);
       }
     } catch (_) { /* Expected when opened straight from the file system. */ }
+    hasResolvedVideoSource = true;
     render();
   }
 
@@ -271,11 +276,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
       sharedVideos = snapshot.docs.map((item) => normalizeVideo({ ...item.data(), id: item.id })).filter(Boolean);
       hasLoadedSharedVideos = true;
+      hasResolvedVideoSource = true;
+      videoSourceLoadError = false;
       render();
       // An authorised Admin's first load also seeds the public summary with the existing real counts.
       if (isAdmin) publishPublicLibraryStats(sharedVideos);
     }, (error) => {
       console.error('Firestore read failed:', error);
+      hasResolvedVideoSource = true;
+      videoSourceLoadError = true;
+      render();
       notify('Could not load the shared library. Check Firebase Firestore rules and setup.');
     });
   }
@@ -287,6 +297,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     }
     sharedVideos = [];
     hasLoadedSharedVideos = false;
+    hasResolvedVideoSource = false;
+    videoSourceLoadError = false;
   }
 
   function updateMemberStats() {
@@ -843,7 +855,7 @@ const mainName = (() => {
   if (
     activeMainCategoryKey &&
     !activeCategory &&
-    (!firebaseConfigured || hasLoadedSharedVideos || videos.length > 0)
+    hasResolvedVideoSource
   ) {
     activeMainCategoryKey = null;
     activeCategory = null;
@@ -856,7 +868,7 @@ const mainName = (() => {
   if (
     activePlaylistKey &&
     !activeLesson &&
-    (!firebaseConfigured || hasLoadedSharedVideos || videos.length > 0)
+    hasResolvedVideoSource
   ) {
     activePlaylistKey = null;
     activeLesson = null;
@@ -938,50 +950,60 @@ const mainName = (() => {
       }).join('')
     : '';
 
-  const mainWindow = activeCategory ? `
-    <div class="subject-playlists-backdrop" data-close-main-category>
-      <section class="subject-playlists-dialog" role="region" aria-label="Main playlist contents">
-        <header class="subject-playlists-header">
-          <div>
-            <span class="playlist-eyebrow">MAIN PLAYLIST</span>
-            <h2>${safeText(activeCategory.name)}</h2>
-            <p>Choose a lesson playlist to view its videos.</p>
-          </div>
-          <button class="subject-playlists-close"
-            data-close-main-category type="button">✕ Close</button>
-        </header>
-        <div class="playlist-catalog-grid">${lessonCards}</div>
-      </section>
-    </div>
+  const loadingPage = `
+    <section class="route-loading-state" role="status" aria-live="polite">
+      <span class="route-loading-spinner" aria-hidden="true"></span>
+      <h2>Loading your lessons</h2>
+      <p>Getting the latest playlists from the class library…</p>
+    </section>
+  `;
+
+  const loadErrorPage = `
+    <section class="route-empty-state" role="alert">
+      <h2>Could not load the class library</h2>
+      <p>There was a problem connecting to the video list. Please reload this page or return to the Library.</p>
+      <a class="button button-primary" href="library.html">Back to library</a>
+    </section>
+  `;
+
+  const mainPage = activeCategory ? `
+    <section class="playlist-route-page" aria-label="Main playlist contents">
+      <a class="playlist-route-back" href="library.html">← Back to Library</a>
+      <header class="playlist-route-header">
+        <span class="playlist-eyebrow">MAIN PLAYLIST · ${safeText(activeCategory.subject)}</span>
+        <h1>${safeText(activeCategory.name)}</h1>
+        <p>Choose a lesson playlist to view its videos.</p>
+        <span class="playlist-route-count">${activeCategory.lessons.length} playlists</span>
+      </header>
+      <div class="playlist-catalog-grid">${lessonCards}</div>
+    </section>
   ` : '';
 
-  const videoWindow = activeLesson ? `
-    <div class="playlist-view-backdrop" data-close-lesson-playlist>
-      <section class="playlist-view-dialog" role="region" aria-label="Lesson playlist videos">
-        <header class="playlist-view-header">
-          <div>
-            <span class="playlist-eyebrow">${safeText(activeCategory.subject)}</span>
-            <h2>${safeText(activeLesson.name)}</h2>
-            <p>${activeLesson.items.length} videos</p>
-          </div>
-          <button class="playlist-view-close"
-            data-close-lesson-playlist type="button">✕ Close</button>
-        </header>
-        <div class="playlist-view-grid">
-          ${activeLesson.items.map((video, index) =>
-            renderVideoCard(video, index)
-          ).join('')}
-        </div>
-      </section>
-    </div>
+  const lessonPage = activeLesson ? `
+    <section class="playlist-route-page" aria-label="Lesson playlist videos">
+      <a class="playlist-route-back" href="${routeUrl('main-playlist', { category: activeCategory.key, subject: selectedSubject })}">← Back to Main Playlist</a>
+      <header class="playlist-route-header">
+        <span class="playlist-eyebrow">${safeText(activeCategory.subject)} · PLAYLIST</span>
+        <h1>${safeText(activeLesson.name)}</h1>
+        <p>Videos in this playlist</p>
+        <span class="playlist-route-count">${activeLesson.items.length} videos</span>
+      </header>
+      <div class="playlist-view-grid">
+        ${activeLesson.items.map((video, index) => renderVideoCard(video, index)).join('')}
+      </div>
+    </section>
   ` : '';
 
   if (pageRoute === 'main-playlist') {
-    return mainWindow || '<div class="route-empty-state"><h2>Main playlist not found</h2><p>Return to the library and choose a main playlist.</p><a class="button button-primary" href="library.html">Back to library</a></div>';
+    if (!hasResolvedVideoSource) return loadingPage;
+    if (videoSourceLoadError) return loadErrorPage;
+    return mainPage || '<section class="route-empty-state"><h2>Main playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   if (pageRoute === 'playlist') {
-    return videoWindow || '<div class="route-empty-state"><h2>Playlist not found</h2><p>Return to the main playlist and choose a lesson playlist.</p><a class="button button-primary" href="library.html">Back to library</a></div>';
+    if (!hasResolvedVideoSource) return loadingPage;
+    if (videoSourceLoadError) return loadErrorPage;
+    return lessonPage || '<section class="route-empty-state"><h2>Playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   return `
@@ -1021,8 +1043,15 @@ const mainName = (() => {
     const unlockedCount = all.filter((video) => !hasVideoPasswordLock(video)).length;
     const lockedCount = all.length - unlockedCount;
     const visibleCollectionCount = selectedSubject === 'locked' ? lockedCount : unlockedCount;
-    els.videoGrid.classList.toggle('hidden', noVideosAtAll || filtered.length === 0);
-    els.emptyState.classList.toggle('hidden', !noVideosAtAll && filtered.length !== 0);
+    const isPlaylistRoute = pageRoute === 'main-playlist' || pageRoute === 'playlist';
+    if (isPlaylistRoute) {
+      // These are real pages, so keep the route content visible while data loads.
+      els.videoGrid.classList.remove('hidden');
+      els.emptyState.classList.add('hidden');
+    } else {
+      els.videoGrid.classList.toggle('hidden', noVideosAtAll || filtered.length === 0);
+      els.emptyState.classList.toggle('hidden', !noVideosAtAll && filtered.length !== 0);
+    }
     if (noVideosAtAll) {
       if (isAdmin) {
         els.emptyState.querySelector('h3').textContent = 'Your next great lesson starts here.';
@@ -1104,7 +1133,7 @@ const mainName = (() => {
     }
 
     if (pageRoute === 'unlock-video' || pageRoute === 'watch') {
-      if (firebaseConfigured && !hasLoadedSharedVideos) return;
+      if (!hasResolvedVideoSource || videoSourceLoadError) return;
       const id = routeParams.get('video') || '';
       const key = `${pageRoute}:${id}`;
       if (routeActionKey === key) return;
@@ -1266,7 +1295,7 @@ const mainName = (() => {
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 
-  els.playerModal.querySelector('.modal-close').focus();
+  if (pageRoute !== 'watch') els.playerModal.querySelector('.modal-close')?.focus();
 }
 
   function closePlayer() {
@@ -1682,6 +1711,7 @@ const mainName = (() => {
   });
 
   userAuthModal.addEventListener('click', (event) => {
+    if (pageRoute === 'login') return;
     if (event.target === userAuthModal) closeUserAuthModal();
   });
 
@@ -1712,23 +1742,10 @@ els.filters.addEventListener('click', (event) => {
   render();
 });
   els.videoGrid.addEventListener('click', (event) => {
-  const closeMain = event.target.closest('[data-close-main-category]');
-
-if (closeMain && (closeMain.tagName === 'BUTTON' || event.target === closeMain)) {
-  returnToSaved('main', 'library');
-  return;
-}
-
 const openMain = event.target.closest('[data-open-main-category]');
 if (openMain) {
   try { sessionStorage.setItem('gns-return-main', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
   goToRoute('main-playlist', { category: openMain.dataset.openMainCategory, subject: selectedSubject });
-  return;
-}
-
-const closeLesson = event.target.closest('[data-close-lesson-playlist]');
-if (closeLesson && (closeLesson.tagName === 'BUTTON' || event.target === closeLesson)) {
-  returnToSaved('playlist', 'library');
   return;
 }
 
@@ -1789,12 +1806,16 @@ if (playButton) {
 
   [els.addModal, els.playerModal, els.videoPasswordModal].forEach((modal) => modal.addEventListener('click', (event) => {
     if (event.target !== modal) return;
+    if ((pageRoute === 'add-video' && modal === els.addModal)
+      || (pageRoute === 'watch' && modal === els.playerModal)
+      || (pageRoute === 'unlock-video' && modal === els.videoPasswordModal)) return;
     if (modal === els.playerModal) closePlayer();
     else if (modal === els.videoPasswordModal) closeVideoPasswordModal();
     else closeModal(modal);
   }));
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (pageRoute === 'watch' || pageRoute === 'unlock-video' || pageRoute === 'add-video' || pageRoute === 'login') return;
       if (!els.playerModal.classList.contains('hidden')) closePlayer();
       else if (!els.videoPasswordModal.classList.contains('hidden')) closeVideoPasswordModal();
       else if (!els.addModal.classList.contains('hidden')) closeModal(els.addModal);
