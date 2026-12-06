@@ -2766,7 +2766,7 @@ body[data-page-route="watch"] .player-frame-wrap {
     backdrop-filter: none !important;
   }
   .gns-home-reveal.is-revealed {
-    animation-duration: .5s !important;
+    animation-duration: 1s !important;
     will-change: auto !important;
   }
   .hero-bottom-note {
