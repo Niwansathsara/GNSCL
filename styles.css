@@ -2694,3 +2694,8 @@ body[data-active-page="about"] .gns-home-reveal {
       both !important;
   }
 }
+/* GNS - Extra Slow Smooth Scroll Animation */
+
+.gns-home-reveal.is-revealed {
+  animation-duration: 1.8s !important;
+}
