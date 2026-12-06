@@ -18,7 +18,7 @@ Pages:
 මෙවර නිවැරදි කළ දේ:
 1. Main Playlist සහ Playlist පිටු fullscreen page layout එකක් ලෙස වෙනස් කළා. කලින් තිබූ අඳුරු backdrop, dialog/card frame, X Close බොත්තම් ඉවත් කළා.
 2. Login, Add Video, Unlock Video සහ Watch Video පිටුත් popup එකක් වගේ නොපෙනෙන page layout එකකට වෙනස් කළා. ඒ පිටුවල X close icons ඉවත් කළා.
-3. Main Playlist / Playlist load වන විට Firebase හෝ videos.json දත්ත එන තුරු "Loading your lessons" පෙන්වයි. දත්ත එන්න කලින් වැරදියට "Not Found" පෙන්වීම නවතා ඇත.
+3. Main Playlist / Playlist load වන විට සාමාන්‍ය වේගවත් සම්බන්ධතාවයකදී Loading පණිවිඩය ක්ෂණිකව නොපෙන්වයි. දත්ත ලැබීමට තත්පර 0.9කට වඩා ගියොත් පමණක් Loading පෙන්වයි. දත්ත එන්න කලින් වැරදියට "Not Found" පෙන්වීම නවතා ඇත.
 4. දත්ත සාර්ථකව ලැබුණු පසුවත් playlist එක සැබෑවටම නොමැති නම් පමණක් "Not Found" පෙන්වයි.
 5. Video player පිටුවට යන විටත් video data source එක සූදානම් වන තුරු වැරදි ලෙස video not found ලෙස තීරණය නොකරයි.
 6. Home page එකේ scroll-reveal animation එක සහ අනෙක් content pages වල animation එක එකම slow-rise style එකෙන් සකස් කර ඇත. Animation duration එක 25 seconds යි.

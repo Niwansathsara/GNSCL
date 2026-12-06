@@ -166,6 +166,17 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   // Playlist pages are populated asynchronously by Firestore (or videos.json).
   let hasResolvedVideoSource = false;
   let videoSourceLoadError = false;
+  // Avoid a brief Loading flash on normal, fast connections. Only show the
+  // fallback loader when the playlist data takes longer than 900 ms.
+  let routeLoadingCanShow = false;
+  if (pageRoute === 'main-playlist' || pageRoute === 'playlist') {
+    window.setTimeout(() => {
+      if (!hasResolvedVideoSource) {
+        routeLoadingCanShow = true;
+        render();
+      }
+    }, 900);
+  }
   let registeredUsersUnsubscribe = null;
   let presenceUnsubscribe = null;
   let presenceHeartbeatTimer = null;
@@ -995,13 +1006,13 @@ const mainName = (() => {
   ` : '';
 
   if (pageRoute === 'main-playlist') {
-    if (!hasResolvedVideoSource) return loadingPage;
+    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
     if (videoSourceLoadError) return loadErrorPage;
     return mainPage || '<section class="route-empty-state"><h2>Main playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   if (pageRoute === 'playlist') {
-    if (!hasResolvedVideoSource) return loadingPage;
+    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
     if (videoSourceLoadError) return loadErrorPage;
     return lessonPage || '<section class="route-empty-state"><h2>Playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }

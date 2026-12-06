@@ -8,7 +8,7 @@ All route views are ordinary pages, not popup windows. The Main Playlist and Pla
 
 ## Data loading
 
-Playlist pages wait for the first Firestore snapshot (or the `videos.json` request) before deciding whether a playlist exists. This prevents a temporary `Not Found` message from flashing while Firebase data is still loading. A real missing playlist is reported only after the video source has completed loading.
+Playlist pages wait for the first Firestore snapshot (or the `videos.json` request) before deciding whether a playlist exists. This prevents a temporary `Not Found` message from flashing while Firebase data is still loading. The Loading indicator is delayed by 900 ms, so it does not flash during a normal fast load. A real missing playlist is reported only after the video source has completed loading.
 
 ## Animation
 
