@@ -2152,8 +2152,8 @@ html {
     min-height: 100%;
   }
 }
-/* Keep scroll-reveal animation on Home only */
-body[data-active-page="library"] .gns-home-reveal,
+/* Keep About page without scroll animation */
+
 body[data-active-page="about"] .gns-home-reveal {
   opacity: 1 !important;
   animation: none !important;
