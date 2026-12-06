@@ -57,3 +57,9 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Google Fonts stylesheets load without blocking the initial page paint. Firebase modules and video-related hosts are preconnected/preloaded.
 - Admin-only member-count listeners run only on the Home page; the signed-in user's presence heartbeat still operates on other pages.
 - The browser may still take time to stream the actual YouTube video depending on the viewer's internet connection and YouTube availability.
+
+## Mobile icon appearance update
+
+- Mobile screens now force text-style glyph presentation for interface symbols (for example the chemistry flask, lock, play, heart, arrows, stars and About-page marks) so they do not appear as colorful phone emoji.
+- This update runs only at viewport widths up to 768px. Desktop/laptop icon markup and styling are not changed.
+- Dynamic video cards and filter labels are also covered when they are re-rendered.

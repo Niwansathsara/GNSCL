@@ -2663,7 +2663,7 @@ body[data-page-route="watch"] .player-frame-wrap {
 }
 .gns-home-reveal.is-revealed {
   opacity: 1 !important;
-  animation: gnsHomePageRise 1.5s cubic-bezier(.16, 1, .3, 1) var(--gns-reveal-delay, 0ms) both !important;
+  animation: gnsHomePageRise .3s cubic-bezier(.16, 1, .3, 1) var(--gns-reveal-delay, 0ms) both !important;
   will-change: opacity, transform;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2735,7 +2735,7 @@ body[data-page-route="watch"] .player-frame-wrap {
   transform: none !important;
 }
 .gns-home-reveal.is-revealed {
-  animation: gnsHomePageRise 1.5s cubic-bezier(.16, 1, .3, 1)
+  animation: gnsHomePageRise .3s cubic-bezier(.16, 1, .3, 1)
     var(--gns-reveal-delay, 0ms) both !important;
   will-change: auto !important;
 }
@@ -2766,7 +2766,7 @@ body[data-page-route="watch"] .player-frame-wrap {
     backdrop-filter: none !important;
   }
   .gns-home-reveal.is-revealed {
-    animation-duration: 1.5s !important;
+    animation-duration: .3s !important;
     will-change: auto !important;
   }
   .hero-bottom-note {
@@ -2839,3 +2839,55 @@ body[data-page-route="watch"] .player-frame-wrap {
   }
 }
 
+
+
+/* =======================================================================
+   GNS MOBILE ICON CONSISTENCY
+   Keep laptop icon rendering exactly as it is. On mobile only, request the
+   text-style glyph presentation used by desktop browsers instead of emoji.
+   ======================================================================= */
+@media (max-width: 768px) {
+  [aria-hidden="true"],
+  .stat-icon,
+  .member-stat-icon,
+  .subject-symbol,
+  .subject-arrow,
+  .subject-decoration,
+  .chip-icon,
+  .list-dot,
+  .art-play,
+  .decor-star,
+  .empty-video > span,
+  .empty-spark,
+  .about-section-icon,
+  .about-rights-symbol,
+  .consent-icon,
+  .toast-check,
+  .creator-sub span,
+  .search-symbol,
+  .search-box kbd,
+  .icon-button > span,
+  .input-with-icon > span,
+  .modal-storage-note > span,
+  .modal-actions button > span,
+  .card-play-link > span,
+  .thumb-play,
+  .thumb-equation,
+  .bookmark-button,
+  .video-password-lock-icon,
+  .filter-chip,
+  .playlist-catalog-preview-overlay,
+  .playlist-toggle,
+  .playlist-route-back,
+  .playlist-eyebrow,
+  .playlist-play-icon,
+  .playlist-view-close,
+  .subject-playlists-close,
+  .plus-icon,
+  .download-icon,
+  .import-trigger,
+  .export-trigger,
+  .account-caret {
+    font-variant-emoji: text !important;
+  }
+}

@@ -1980,5 +1980,75 @@ if (playButton) {
   document.title = routeTitles[pageRoute] || routeTitles.home;
   applyAdminControls();
   render();
+
+  // On phones, some operating systems display typographic UI marks as colorful
+  // emoji. Force text presentation for interface symbols only. Desktop is not
+  // modified; the same original characters remain untouched at wider widths.
+  const mobileIconSelector = [
+    '[aria-hidden="true"]',
+    '.stat-icon', '.member-stat-icon', '.subject-symbol', '.subject-arrow',
+    '.subject-decoration', '.chip-icon', '.list-dot', '.art-play',
+    '.decor-star', '.empty-video > span', '.empty-spark',
+    '.about-section-icon', '.about-rights-symbol', '.consent-icon', '.toast-check',
+    '.creator-sub span', '.search-symbol', '.search-box kbd', '.icon-button > span',
+    '.input-with-icon > span', '.modal-storage-note > span', '.modal-actions button > span',
+    '.card-play-link > span', '.thumb-play', '.thumb-equation', '.bookmark-button',
+    '.video-password-lock-icon', '.filter-chip', '.playlist-catalog-preview-overlay',
+    '.playlist-toggle', '.playlist-route-back', '.playlist-eyebrow',
+    '.playlist-play-icon', '.playlist-view-close', '.subject-playlists-close',
+    '.plus-icon', '.download-icon', '.import-trigger', '.export-trigger', '.account-caret'
+  ].join(',');
+
+  const mobileTextPresentationSymbols = new Set([
+    '🔒', '⚗', '✳', '✦', '✣', '❋', '♡', '♥', '▶', '✓', '©', 'ⓘ', '♢', '✉',
+    '↗', '↘', '↑', '↓', '←', '→', '⌄', '⌕', '▤', '◈', '∑', '∫', '⌬', '✎', '●', '♙'
+  ]);
+
+  function applyMobileTextPresentation(root = document) {
+    if (!window.matchMedia('(max-width: 768px)').matches) return;
+    const targets = [];
+    if (root.nodeType === 1 && root.matches?.(mobileIconSelector)) targets.push(root);
+    if (root.querySelectorAll) targets.push(...root.querySelectorAll(mobileIconSelector));
+
+    targets.forEach((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let textNode;
+      while ((textNode = walker.nextNode())) {
+        const chars = Array.from(textNode.nodeValue || '');
+        if (!chars.some((char) => mobileTextPresentationSymbols.has(char))) continue;
+        let updated = '';
+        chars.forEach((char, index) => {
+          updated += char;
+          const next = chars[index + 1];
+          if (mobileTextPresentationSymbols.has(char) && next !== '\uFE0E' && next !== '\uFE0F') {
+            updated += '\uFE0E';
+          }
+        });
+        if (updated !== textNode.nodeValue) textNode.nodeValue = updated;
+      }
+    });
+  }
+
+  // Run after the first render and again when video cards / filters are rebuilt.
+  applyMobileTextPresentation(document);
+  const mobileIconObserver = new MutationObserver((records) => {
+    if (!window.matchMedia('(max-width: 768px)').matches) return;
+    records.forEach((record) => {
+      if (record.type === 'characterData') {
+        const iconParent = record.target.parentElement?.closest(mobileIconSelector);
+        if (iconParent) applyMobileTextPresentation(iconParent);
+      }
+      record.addedNodes?.forEach((node) => {
+        if (node.nodeType === 1 || node.nodeType === 11) applyMobileTextPresentation(node);
+        else if (node.nodeType === 3 && node.parentElement) {
+          const iconParent = node.parentElement.closest(mobileIconSelector);
+          if (iconParent) applyMobileTextPresentation(iconParent);
+        }
+      });
+    });
+  });
+  mobileIconObserver.observe(document.body, { childList: true, characterData: true, subtree: true });
+  window.addEventListener('resize', () => applyMobileTextPresentation(document), { passive: true });
+
   initializeAdminAccess();
 })();
