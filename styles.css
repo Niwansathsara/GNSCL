@@ -2092,16 +2092,17 @@ body[data-active-page="library"] #library { min-height: 60vh; }
     transform: none;
   }
 }
-/* GNS: Smooth animation throughout the home page */
+/* GNS - EXTRA SLOW SCROLL REVEAL */
 
 @keyframes gnsWholePageRise {
   from {
     opacity: 0;
-    translate: 0 9px;
+    transform: translateY(80px);
   }
+
   to {
     opacity: 1;
-    translate: 0 0;
+    transform: translateY(0);
   }
 }
 
@@ -2111,43 +2112,19 @@ body[data-active-page="library"] #library { min-height: 60vh; }
 }
 
 .gns-home-reveal.is-revealed {
-  opacity: 1;
+  opacity: 1 !important;
   animation:
-    gnsWholePageRise 0.95s
-    cubic-bezier(.2, .7, .2, 1)
-    var(--gns-reveal-delay, 0ms) both !important;
+    gnsWholePageRise 15s linear
+    var(--gns-reveal-delay, 0ms)
+    both !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gns-home-reveal {
     opacity: 1 !important;
+    transform: none !important;
     translate: none !important;
     animation: none !important;
-  }
-}
-/* Laptop/desktop: reduce scroll animation wobble */
-@keyframes gnsDesktopSoftRise {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (min-width: 769px) {
-  .gns-home-reveal {
-    will-change: auto !important;
-  }
-
-  .gns-home-reveal.is-revealed {
-    animation: gnsDesktopSoftRise
-      0.25s ease-out
-      var(--gns-reveal-delay, 0ms)
-      both !important;
   }
 }
 /* Prevent the page from shifting when scrolling */
