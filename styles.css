@@ -2735,7 +2735,7 @@ body[data-page-route="watch"] .player-frame-wrap {
   transform: none !important;
 }
 .gns-home-reveal.is-revealed {
-  animation: gnsHomePageRise .5s cubic-bezier(.16, 1, .3, 1)
+  animation: gnsHomePageRise 1s cubic-bezier(.16, 1, .3, 1)
     var(--gns-reveal-delay, 0ms) both !important;
   will-change: auto !important;
 }
