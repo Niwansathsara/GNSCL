@@ -12,7 +12,7 @@ Playlist pages wait for the first Firestore snapshot (or the `videos.json` reque
 
 ## Animation
 
-`scroll-reveal.js` runs the same home-style scroll reveal on Home, Library, Subjects, and About. The current reveal duration is 25 seconds, with reduced-motion support.
+`scroll-reveal.js` runs the same home-style scroll reveal on Home, Library, Subjects, and About. The Home hero and scroll-reveal entrance duration is 0.3 seconds, with reduced-motion support.
 
 ## Pages
 
@@ -36,3 +36,15 @@ Playlist, video, and subject identifiers are passed using URL query parameters. 
 Upload the HTML, CSS, JavaScript, and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
 
 Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` is intentionally not included, so an existing public JSON catalogue cannot be overwritten by an empty file.
+
+
+## Mobile layout and scrolling refinement
+
+This update also polishes the Home hero tagline, changes the Home/reveal entrance to 0.3 seconds, reduces reveal staggering, and improves mobile vertical scrolling. The Playlist page now uses compact single-column video rows on phones, matching the Main Playlist list presentation. A stale body scroll lock is also cleared when the browser restores the page from its back-forward cache.
+
+### මේ update එකේ අමතර වෙනස්කම්
+- “Less searching. More understanding.” මැදට සමබර pill-style එකකින් පෙන්වයි.
+- Home hero කොටසේ entrance animation එක තත්පර 0.3යි.
+- Mobile scroll එකට බාධා කළ හැකි body overflow/position සැකසුම් නිවැරදි කරයි.
+- Mobile Playlist එක Main Playlist එක වගේ compact list ආකාරයට පෙන්වයි.
+- Browser එක Back/Forward මඟින් page එක නැවත ගෙනෙන විට ඉතිරි වූ scroll lock එක ඉවත් කරයි.

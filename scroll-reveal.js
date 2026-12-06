@@ -22,7 +22,7 @@
     }
     elements.forEach((element, index) => {
       element.classList.add('gns-home-reveal');
-      element.style.setProperty('--gns-reveal-delay', `${Math.min(index * 32, 160)}ms`);
+      element.style.setProperty('--gns-reveal-delay', `${Math.min(index * 12, 60)}ms`);
     });
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {

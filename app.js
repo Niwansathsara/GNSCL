@@ -1806,6 +1806,19 @@ if (playButton) {
   }));
   els.importFile.addEventListener('change', () => importLibraryFile(els.importFile.files?.[0]));
 
+  // On mobile browsers, a page restored from the back-forward cache can retain
+  // an old inline overflow lock from a modal on the previous view. Release it
+  // whenever this document is restored, unless a real overlay is still open.
+  function releaseStalePageScrollLock() {
+    const overlayIsOpen =
+      (pageRoute !== 'login' && !userAuthModal.classList.contains('hidden')) ||
+      (pageRoute !== 'add-video' && !els.addModal.classList.contains('hidden')) ||
+      (pageRoute !== 'watch' && !els.playerModal.classList.contains('hidden')) ||
+      (pageRoute !== 'unlock-video' && !els.videoPasswordModal.classList.contains('hidden'));
+    if (!overlayIsOpen) document.body.style.removeProperty('overflow');
+  }
+  window.addEventListener('pageshow', releaseStalePageScrollLock);
+
   const mobileMenu = document.getElementById('mobileMenu');
   mobileMenu.addEventListener('click', () => {
     const isOpen = mobileMenu.getAttribute('aria-expanded') === 'true';

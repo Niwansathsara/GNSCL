@@ -21,7 +21,7 @@ Pages:
 3. Main Playlist / Playlist load වන විට සාමාන්‍ය වේගවත් සම්බන්ධතාවයකදී Loading පණිවිඩය ක්ෂණිකව නොපෙන්වයි. දත්ත ලැබීමට තත්පර 0.9කට වඩා ගියොත් පමණක් Loading පෙන්වයි. දත්ත එන්න කලින් වැරදියට "Not Found" පෙන්වීම නවතා ඇත.
 4. දත්ත සාර්ථකව ලැබුණු පසුවත් playlist එක සැබෑවටම නොමැති නම් පමණක් "Not Found" පෙන්වයි.
 5. Video player පිටුවට යන විටත් video data source එක සූදානම් වන තුරු වැරදි ලෙස video not found ලෙස තීරණය නොකරයි.
-6. Home page එකේ scroll-reveal animation එක සහ අනෙක් content pages වල animation එක එකම slow-rise style එකෙන් සකස් කර ඇත. Animation duration එක 25 seconds යි.
+6. Home page එකේ scroll-reveal animation එක සහ අනෙක් content pages වල animation එක එකම slow-rise style එකෙන් සකස් කර ඇත. Home hero සහ scroll-reveal animation duration එක තත්පර 0.3යි. Mobile scrolling සහ Playlist list layout එකත් update කර ඇත.
 7. Full-page routes වල background එක click කළා කියලා page එක වසා හෝ ආපසු හරවා යවන්නේ නැහැ. පිටුවේ Cancel / Back links පමණක් භාවිතා කළ හැකියි.
 
 GITHUB PAGES INSTALL
@@ -52,3 +52,6 @@ FIREBASE / VIDEO DATA ගැන වැදගත්
 - සියලු HTML pages වල local file links සහ duplicate IDs පරීක්ෂා කර ඇත.
 - styles.css CSS syntax පරීක්ෂා කර ඇත.
 - Firebase live login / live Firestore access මෙහිදී ඔබගේ account එකෙන් සත්‍යාපනය කර නැත.
+
+
+අමතර mobile update: `Less searching. More understanding.` tagline එක මැදට සමබර කර ඇත. Mobile හි Playlist page එක Main Playlist එකේ ආකාරයට compact list එකක් ලෙස පෙන්වයි. Mobile vertical scrolling සඳහා තිබූ body overflow/position ගැටලු නිවැරදි කර ඇත.
