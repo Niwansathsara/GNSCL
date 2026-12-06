@@ -2663,7 +2663,7 @@ body[data-page-route="watch"] .player-frame-wrap {
 }
 .gns-home-reveal.is-revealed {
   opacity: 1 !important;
-  animation: gnsHomePageRise 1s cubic-bezier(.16, 1, .3, 1) var(--gns-reveal-delay, 0ms) both !important;
+  animation: gnsHomePageRise .3s cubic-bezier(.16, 1, .3, 1) var(--gns-reveal-delay, 0ms) both !important;
   will-change: opacity, transform;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2735,7 +2735,7 @@ body[data-page-route="watch"] .player-frame-wrap {
   transform: none !important;
 }
 .gns-home-reveal.is-revealed {
-  animation: gnsHomePageRise 1s cubic-bezier(.16, 1, .3, 1)
+  animation: gnsHomePageRise .3s cubic-bezier(.16, 1, .3, 1)
     var(--gns-reveal-delay, 0ms) both !important;
   will-change: auto !important;
 }
@@ -2766,7 +2766,7 @@ body[data-page-route="watch"] .player-frame-wrap {
     backdrop-filter: none !important;
   }
   .gns-home-reveal.is-revealed {
-    animation-duration: 1s !important;
+    animation-duration: .3s !important;
     will-change: auto !important;
   }
   .hero-bottom-note {
@@ -2838,3 +2838,4 @@ body[data-page-route="watch"] .player-frame-wrap {
     font-size: 8px !important;
   }
 }
+

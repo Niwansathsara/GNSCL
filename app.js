@@ -106,6 +106,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
   const VIDEO_STORAGE = 'gns-class-library-local-v1';
   const SAVED_STORAGE = 'gns-class-library-saved-v1';
+  const SHARED_VIDEO_CACHE_PREFIX = 'gns-shared-video-cache-v1:';
+  const SHARED_VIDEO_CACHE_ACTIVE_UID = 'gns-shared-video-cache-active-uid';
+  const SHARED_VIDEO_CACHE_TTL_MS = 30 * 60 * 1000;
   const SUBJECT_ORDER = ['Physics', 'Chemistry', 'Biology', 'Combined Maths', 'ICT', 'English', 'Other'];
   const SUBJECT_ART = {
     'Physics': { cls: 'thumb-physics', symbol: '∑' },
@@ -165,6 +168,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   // Do not show a "not found" message until the first video source has settled.
   // Playlist pages are populated asynchronously by Firestore (or videos.json).
   let hasResolvedVideoSource = false;
+  // A session cache can render instantly, but only a server-confirmed snapshot
+  // may conclusively decide that a requested playlist does not exist.
+  let hasConfirmedVideoSource = false;
   let videoSourceLoadError = false;
   // Avoid a brief Loading flash on normal, fast connections. Only show the
   // fallback loader when the playlist data takes longer than 900 ms.
@@ -231,6 +237,55 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     }).map((video) => ({ ...video, isLocal: !firebaseConfigured && localVideos.some((local) => local.id === video.id) }));
   }
 
+  function sharedVideoCacheKey(uid) {
+    return `${SHARED_VIDEO_CACHE_PREFIX}${uid}`;
+  }
+
+  function readSharedVideoCache(uid) {
+    if (!uid) return false;
+    try {
+      const raw = sessionStorage.getItem(sharedVideoCacheKey(uid));
+      if (!raw) return false;
+      const cached = JSON.parse(raw);
+      if (!cached || !Array.isArray(cached.videos) || !Number.isFinite(cached.savedAt)) return false;
+      if (Date.now() - cached.savedAt > SHARED_VIDEO_CACHE_TTL_MS) {
+        sessionStorage.removeItem(sharedVideoCacheKey(uid));
+        return false;
+      }
+      sharedVideos = cached.videos.map(normalizeVideo).filter(Boolean);
+      hasLoadedSharedVideos = true;
+      hasResolvedVideoSource = true;
+      videoSourceLoadError = false;
+      sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function writeSharedVideoCache(uid, videos) {
+    if (!uid || !Array.isArray(videos)) return;
+    try {
+      sessionStorage.setItem(sharedVideoCacheKey(uid), JSON.stringify({
+        savedAt: Date.now(),
+        videos
+      }));
+      sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
+    } catch (_) {
+      // Caching is an optional speed improvement; the live Firestore listener remains authoritative.
+    }
+  }
+
+  function clearSharedVideoCache(uid) {
+    if (!uid) return;
+    try {
+      sessionStorage.removeItem(sharedVideoCacheKey(uid));
+      if (sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID) === uid) {
+        sessionStorage.removeItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
+      }
+    } catch (_) { /* Session storage may be unavailable in private browsing. */ }
+  }
+
   async function loadSharedVideos() {
     // Before Firebase is configured, keep public videos.json compatibility for an existing static site.
     // In the secured version, Firestore is the shared source of truth.
@@ -243,6 +298,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       }
     } catch (_) { /* Expected when opened straight from the file system. */ }
     hasResolvedVideoSource = true;
+    hasConfirmedVideoSource = true;
     render();
   }
 
@@ -284,20 +340,37 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       }
       return;
     }
+
+    const cacheUserId = currentUser.uid;
+    const hadSessionCache = readSharedVideoCache(cacheUserId);
+    if (hadSessionCache) render();
+
     firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
+      // A brand-new page can receive an empty in-memory cache snapshot before
+      // Firestore reaches the server. Keep the tab's warm catalogue until the
+      // authoritative server snapshot arrives, avoiding a false empty/404 flash.
+      if (hadSessionCache && snapshot.metadata?.fromCache && snapshot.empty) return;
+
       sharedVideos = snapshot.docs.map((item) => normalizeVideo({ ...item.data(), id: item.id })).filter(Boolean);
       hasLoadedSharedVideos = true;
       hasResolvedVideoSource = true;
+      if (!snapshot.metadata?.fromCache) hasConfirmedVideoSource = true;
       videoSourceLoadError = false;
+      writeSharedVideoCache(cacheUserId, sharedVideos);
       render();
       // An authorised Admin's first load also seeds the public summary with the existing real counts.
       if (isAdmin) publishPublicLibraryStats(sharedVideos);
     }, (error) => {
       console.error('Firestore read failed:', error);
       hasResolvedVideoSource = true;
-      videoSourceLoadError = true;
+      hasConfirmedVideoSource = true;
+      videoSourceLoadError = !hasLoadedSharedVideos;
       render();
-      notify('Could not load the shared library. Check Firebase Firestore rules and setup.');
+      if (!hasLoadedSharedVideos) {
+        notify('Could not load the shared library. Check Firebase Firestore rules and setup.');
+      } else {
+        notify('Showing recently loaded lessons. The library could not refresh just now.');
+      }
     });
   }
 
@@ -309,6 +382,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     sharedVideos = [];
     hasLoadedSharedVideos = false;
     hasResolvedVideoSource = false;
+    hasConfirmedVideoSource = false;
     videoSourceLoadError = false;
   }
 
@@ -410,7 +484,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         console.warn('Could not refresh online presence:', error);
       });
       // The same account may become verified/admin after an auth token refresh.
-      if (isAdmin) startAdminMemberCountListeners(user);
+      if (isAdmin && pageRoute === 'home') startAdminMemberCountListeners(user);
       return;
     }
 
@@ -437,7 +511,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     if (memberStatsUid !== user.uid || !currentUser || currentUser.uid !== user.uid) return;
 
     // Every signed-in account contributes a UID-only presence heartbeat. Only Admin subscribes to all records.
-    if (isAdmin) startAdminMemberCountListeners(user);
+    if (isAdmin && pageRoute === 'home') startAdminMemberCountListeners(user);
 
     presenceHeartbeatTimer = setInterval(() => {
       if (currentUser && currentUser.uid === user.uid && document.visibilityState === 'visible') {
@@ -497,7 +571,21 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     startPublicLibraryStatsListener();
 
     onAuthStateChanged(auth, (user) => {
-      const wasSignedIn = Boolean(currentUser);
+      const previousUser = currentUser;
+      const wasSignedIn = Boolean(previousUser);
+      if (previousUser && (!user || previousUser.uid !== user.uid)) clearSharedVideoCache(previousUser.uid);
+      if (user) {
+        try {
+          const cachedUid = sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
+          if (cachedUid && cachedUid !== user.uid) clearSharedVideoCache(cachedUid);
+        } catch (_) { /* Session storage may be unavailable. */ }
+      }
+      if (!user) {
+        try {
+          const cachedUid = sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
+          if (cachedUid) clearSharedVideoCache(cachedUid);
+        } catch (_) { /* Session storage may be unavailable. */ }
+      }
       currentUser = user || null;
       isAdmin = Boolean(user)
         && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
@@ -678,7 +766,7 @@ const mainPlaylist = (() => {
 
   function getArt(subject) { return SUBJECT_ART[subject] || SUBJECT_ART.Other; }
 
-  function thumbnailMarkup(video) {
+  function thumbnailMarkup(video, prioritize = false) {
     const videoId = getYoutubeId(video.url);
     const art = getArt(video.subject);
     const locked = hasVideoPasswordLock(video);
@@ -691,7 +779,9 @@ const mainPlaylist = (() => {
     ` : '';
 
     if (videoId) {
-      return `<img class="${locked ? 'video-password-locked-media' : ''}" loading="lazy" src="https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" /><div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+      const loading = prioritize ? 'eager' : 'lazy';
+      const priority = prioritize ? 'high' : 'low';
+      return `<img class="${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" /><div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
     }
     return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
   }
@@ -707,7 +797,7 @@ const mainPlaylist = (() => {
     const localDelete = isAdmin ? `<button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
-        ${thumbnailMarkup(video)}
+        ${thumbnailMarkup(video, index < 2)}
         <span class="thumb-overlay"><span class="thumb-play">▶</span></span>
         <span class="video-top-badges"><span class="category-badge">${safeText(subject.toUpperCase())}</span><button class="bookmark-button ${isSaved ? 'saved' : ''}" data-save="${safeText(video.id)}" type="button" aria-label="${isSaved ? 'Remove saved video' : 'Save video'}" aria-pressed="${isSaved}">${isSaved ? '♥' : '♡'}</button></span>
         ${sourceBadge}
@@ -866,7 +956,7 @@ const mainName = (() => {
   if (
     activeMainCategoryKey &&
     !activeCategory &&
-    hasResolvedVideoSource
+    hasConfirmedVideoSource
   ) {
     activeMainCategoryKey = null;
     activeCategory = null;
@@ -879,13 +969,13 @@ const mainName = (() => {
   if (
     activePlaylistKey &&
     !activeLesson &&
-    hasResolvedVideoSource
+    hasConfirmedVideoSource
   ) {
     activePlaylistKey = null;
     activeLesson = null;
   }
 
-  const mainCards = categories.map((main) => {
+  const mainCards = categories.map((main, index) => {
     const title = (selectedSubject === 'all' || selectedSubject === 'locked')
       ? `${main.subject} · ${main.name}`
       : main.name;
@@ -900,7 +990,7 @@ const mainName = (() => {
           type="button"
           aria-label="Open ${safeText(title)}"
         >
-          ${newest ? thumbnailMarkup(newest) : ''}
+          ${newest ? thumbnailMarkup(newest, index < 2) : ''}
           <span class="playlist-catalog-preview-overlay">View playlists ↗</span>
         </button>
 
@@ -925,7 +1015,7 @@ const mainName = (() => {
   }).join('');
 
   const lessonCards = activeCategory
-    ? activeCategory.lessons.map((lesson) => {
+    ? activeCategory.lessons.map((lesson, index) => {
         const newest = lesson.items[0];
 
         return `
@@ -936,7 +1026,7 @@ const mainName = (() => {
               type="button"
               aria-label="Open ${safeText(lesson.name)}"
             >
-              ${newest ? thumbnailMarkup(newest) : ''}
+              ${newest ? thumbnailMarkup(newest, index < 2) : ''}
               <span class="playlist-catalog-preview-overlay">View videos ↗</span>
             </button>
 
@@ -1008,12 +1098,14 @@ const mainName = (() => {
   if (pageRoute === 'main-playlist') {
     if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
     if (videoSourceLoadError) return loadErrorPage;
+    if (!mainPage && !hasConfirmedVideoSource) return loadingPage;
     return mainPage || '<section class="route-empty-state"><h2>Main playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   if (pageRoute === 'playlist') {
     if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
     if (videoSourceLoadError) return loadErrorPage;
+    if (!lessonPage && !hasConfirmedVideoSource) return loadingPage;
     return lessonPage || '<section class="route-empty-state"><h2>Playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
@@ -1149,6 +1241,7 @@ const mainName = (() => {
       const key = `${pageRoute}:${id}`;
       if (routeActionKey === key) return;
       const video = getAllVideos().find((item) => item.id === id);
+      if (!video && !hasConfirmedVideoSource) return;
       if (!video) {
         routeActionKey = key;
         notify('This video could not be found in the library.');

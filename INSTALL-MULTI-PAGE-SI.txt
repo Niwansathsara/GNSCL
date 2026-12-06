@@ -55,3 +55,11 @@ FIREBASE / VIDEO DATA ගැන වැදගත්
 
 
 අමතර mobile update: `Less searching. More understanding.` tagline එක මැදට සමබර කර ඇත. Mobile හි Playlist page එක Main Playlist එකේ ආකාරයට compact list එකක් ලෙස පෙන්වයි. Mobile vertical scrolling සඳහා තිබූ body overflow/position ගැටලු නිවැරදි කර ඇත.
+
+
+වේගය වැඩි කිරීමේ අමතර වෙනස්කම්:
+- එකම browser tab එකේ කලින් load කළ video catalogue එක Firebase user account එක අනුව වෙන් කර session එක තුළ විනාඩි 30ක් තබයි. ඊළඟ page එකේ ඒවා ඉක්මනින් පෙන්වන අතර Firestore අලුත් දත්ත පසුබිමේ update කරයි. Sign out / account change කළ විට එම cache එක මකා දමයි.
+- YouTube thumbnails සඳහා සැහැල්ලු mqdefault image භාවිතා කරයි; පහළ thumbnails අවශ්‍ය වෙන තුරු load නොකරයි. මුල්ම previews දෙක පමණක් ඉක්මනින් load කරයි.
+- Google Fonts initial page paint එක නවත්වන්නේ නැති ලෙස load කරයි. Firebase modules කලින් preload කරයි.
+- Admin-only member counters Home page එකේදී පමණක් subscribe කරයි; live presence heartbeat එක අනෙක් පිටුවලත් ක්‍රියාත්මකයි.
+- සැබෑ YouTube video stream එකේ වේගය තවමත් userගේ internet connection එක හා YouTube service එක මත රඳා පවතී.

@@ -48,3 +48,12 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Mobile scroll එකට බාධා කළ හැකි body overflow/position සැකසුම් නිවැරදි කරයි.
 - Mobile Playlist එක Main Playlist එක වගේ compact list ආකාරයට පෙන්වයි.
 - Browser එක Back/Forward මඟින් page එක නැවත ගෙනෙන විට ඉතිරි වූ scroll lock එක ඉවත් කරයි.
+
+
+## Speed / loading improvements
+
+- The shared video catalogue is cached in `sessionStorage` for up to 30 minutes, isolated by Firebase user UID, and removed when the user signs out or changes accounts. A cached catalogue can show immediately while Firestore refreshes it in the background. The server snapshot remains authoritative.
+- YouTube thumbnails use the lighter `mqdefault` size, decode asynchronously, and load lazily; only the first two visible previews are prioritised. The YouTube player iframe is still created only when a lesson is opened.
+- Google Fonts stylesheets load without blocking the initial page paint. Firebase modules and video-related hosts are preconnected/preloaded.
+- Admin-only member-count listeners run only on the Home page; the signed-in user's presence heartbeat still operates on other pages.
+- The browser may still take time to stream the actual YouTube video depending on the viewer's internet connection and YouTube availability.
