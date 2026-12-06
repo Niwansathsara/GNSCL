@@ -2722,3 +2722,26 @@ body[data-active-page="about"] .gns-home-reveal {
       both !important;
   }
 }
+/* GNS - Ultra Slow Library Reveal Animation */
+
+@keyframes gnsUltraSlowRise {
+  from {
+    opacity: 0;
+    transform: translateY(60px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-active-page="home"] .gns-home-reveal.is-revealed {
+    animation-name: gnsUltraSlowRise !important;
+    animation-duration: 8s !important;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1) !important;
+    animation-delay: var(--gns-reveal-delay, 0ms) !important;
+    animation-fill-mode: both !important;
+  }
+}
