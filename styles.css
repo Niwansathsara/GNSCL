@@ -2699,3 +2699,26 @@ body[data-active-page="about"] .gns-home-reveal {
 .gns-home-reveal.is-revealed {
   animation-duration: 1.8s !important;
 }
+/* GNS CLASS LIBRARY - EXTRA SLOW SCROLL REVEAL */
+
+@keyframes gnsExtraSlowRise {
+  from {
+    opacity: 0;
+    transform: translateY(50px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-active-page="home"] .gns-home-reveal.is-revealed {
+    animation: gnsExtraSlowRise
+      3s
+      cubic-bezier(0.16, 1, 0.3, 1)
+      var(--gns-reveal-delay, 0ms)
+      both !important;
+  }
+}
