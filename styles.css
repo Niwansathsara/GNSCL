@@ -2684,3 +2684,13 @@ body[data-active-page="about"] .gns-home-reveal {
     animation-play-state: paused !important;
   }
 }
+/* GNS Class Library - Slower Explore the Library animation */
+
+@media (min-width: 769px) {
+  .gns-home-reveal.is-revealed {
+    animation: gnsDesktopSoftRise
+      0.55s ease-out
+      var(--gns-reveal-delay, 0ms)
+      both !important;
+  }
+}
