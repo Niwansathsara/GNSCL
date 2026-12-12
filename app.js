@@ -862,6 +862,7 @@ const mainPlaylist = (() => {
         <h3 class="video-title">${safeText(video.title)}</h3>
         <p class="video-description">${safeText(description)}</p>
         <div class="card-bottom"><div class="teacher-info"><span class="teacher-avatar">${safeText(teacherInitial)}</span><span class="teacher-name" title="${safeText(teacher)}">${safeText(teacher)}</span></div><button class="card-play-link" data-play="${safeText(video.id)}" type="button">Watch lesson <span>↗</span></button></div>
+        ${isAdmin ? `<button class="cover-edit-button video-cover-edit" data-edit-cover="video" data-cover-video="${safeText(video.id)}" type="button">Change photo</button>` : ''}
         ${localDelete}
       </div>
     </article>`;
@@ -1059,6 +1060,7 @@ const mainName = (() => {
 
           <div class="playlist-catalog-footer">
             <span>${main.lessons.length} playlists</span>
+            ${isAdmin ? `<button class="cover-edit-button" data-edit-cover="main" data-cover-subject="${safeText(main.subject)}" data-cover-main="${safeText(main.name)}" type="button">Change photo</button>` : ''}
             <button
               class="playlist-toggle"
               data-open-main-category="${safeText(main.key)}"
@@ -1096,6 +1098,7 @@ const mainName = (() => {
 
               <div class="playlist-catalog-footer">
                 <span>${lesson.items.length} videos</span>
+                ${isAdmin ? `<button class="cover-edit-button" data-edit-cover="playlist" data-cover-subject="${safeText(activeCategory.subject)}" data-cover-main="${safeText(activeCategory.name)}" data-cover-playlist="${safeText(lesson.name)}" type="button">Change photo</button>` : ''}
                 <button
                   class="playlist-toggle"
                   data-open-lesson-playlist="${safeText(lesson.key)}"
@@ -1132,6 +1135,7 @@ const mainName = (() => {
         <h1>${safeText(activeCategory.name)}</h1>
         <p>Choose a lesson playlist to view its videos.</p>
         <span class="playlist-route-count">${activeCategory.lessons.length} playlists</span>
+        ${isAdmin ? `<button class="cover-edit-button route-cover-edit" data-edit-cover="main" data-cover-subject="${safeText(activeCategory.subject)}" data-cover-main="${safeText(activeCategory.name)}" type="button">Change Main Playlist photo</button>` : ''}
       </header>
       <div class="playlist-catalog-grid">${lessonCards}</div>
     </section>
@@ -1579,6 +1583,90 @@ const mainName = (() => {
     });
   }
 
+  function normalizedGroupValue(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  }
+
+  function videosForCoverTarget(target) {
+    const source = sharedVideos.filter((video) => video && video.id);
+    if (target.kind === 'video') {
+      return source.filter((video) => video.id === target.videoId);
+    }
+    const subject = normalizedGroupValue(target.subject);
+    const main = normalizedGroupValue(target.mainPlaylist);
+    if (!subject || !main) return [];
+    const inMainPlaylist = source.filter((video) =>
+      normalizedGroupValue(video.subject || 'Other') === subject
+      && normalizedGroupValue(video.mainPlaylist || 'General') === main
+    );
+    if (target.kind === 'main') return inMainPlaylist;
+    const playlist = normalizedGroupValue(target.playlist);
+    return inMainPlaylist.filter((video) =>
+      normalizedGroupValue(video.playlist || 'General videos') === playlist
+    );
+  }
+
+  async function saveExistingCoverPhoto(target, file) {
+    if (!isAdmin || !db || !currentUser) {
+      notify('Please sign in with the authorised site owner account first.');
+      return;
+    }
+    let imageData = '';
+    try {
+      imageData = await compressCoverImage(file);
+      if (!imageData) return;
+      const affectedVideos = videosForCoverTarget(target);
+      if (!affectedVideos.length) {
+        notify('Could not find the selected video or playlist in the shared library. Refresh and try again.');
+        return;
+      }
+      const field = target.kind === 'video'
+        ? 'videoCoverImage'
+        : target.kind === 'main'
+          ? 'mainPlaylistCoverImage'
+          : 'playlistCoverImage';
+
+      // Keep each request well below Firestore's 10 MiB request limit because
+      // the same compressed image is written to every video in the selected group.
+      for (let offset = 0; offset < affectedVideos.length; offset += 60) {
+        const batch = writeBatch(db);
+        affectedVideos.slice(offset, offset + 60).forEach((video) => {
+          batch.set(doc(db, 'videos', video.id), { [field]: imageData }, { merge: true });
+        });
+        await batch.commit();
+      }
+      const label = target.kind === 'video'
+        ? 'video'
+        : target.kind === 'main'
+          ? 'Main Playlist'
+          : 'Playlist';
+      notify(`${label} photo updated for ${affectedVideos.length} existing video${affectedVideos.length === 1 ? '' : 's'}.`);
+    } catch (error) {
+      console.error('Existing cover photo update failed:', error);
+      notify(error.message || 'Could not update the photo. Check Firestore Rules and admin sign-in.');
+    }
+  }
+
+  function chooseExistingCoverPhoto(target) {
+    if (!isAdmin || !db) {
+      notify('Only the authorised site owner can change cover photos.');
+      return;
+    }
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'image/jpeg,image/png,image/webp';
+    picker.setAttribute('aria-label', 'Choose a new cover photo');
+    picker.style.position = 'fixed';
+    picker.style.left = '-10000px';
+    picker.addEventListener('change', () => {
+      const file = picker.files && picker.files[0];
+      picker.remove();
+      if (file) saveExistingCoverPhoto(target, file);
+    }, { once: true });
+    document.body.appendChild(picker);
+    picker.click();
+  }
+
   async function addVideo(event) {
     event.preventDefault();
     if (!isAdmin || !db) { notify('Only the authorised site owner can publish videos.'); return; }
@@ -2010,6 +2098,21 @@ els.filters.addEventListener('click', (event) => {
   render();
 });
   els.videoGrid.addEventListener('click', (event) => {
+const coverEditButton = event.target.closest('[data-edit-cover]');
+if (coverEditButton) {
+  event.preventDefault();
+  event.stopPropagation();
+  const kind = coverEditButton.dataset.editCover;
+  chooseExistingCoverPhoto({
+    kind,
+    videoId: coverEditButton.dataset.coverVideo || '',
+    subject: coverEditButton.dataset.coverSubject || '',
+    mainPlaylist: coverEditButton.dataset.coverMain || '',
+    playlist: coverEditButton.dataset.coverPlaylist || ''
+  });
+  return;
+}
+
 const openMain = event.target.closest('[data-open-main-category]');
 if (openMain) {
   try { sessionStorage.setItem('gns-return-main', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }

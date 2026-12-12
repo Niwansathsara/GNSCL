@@ -2909,3 +2909,12 @@ body[data-page-route="watch"] .player-frame-wrap {
 .player-foot a,
 .player-foot button,
 .player-foot [data-copy-link] { display: none !important; }
+
+
+/* Admin-only actions for changing cover photos on already published content. */
+.cover-edit-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 10px;border:1px solid #dfe5f2;border-radius:9px;background:#fff;color:#5168d8;font-size:10px;font-weight:800;line-height:1.25;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,transform .18s}
+.cover-edit-button:hover{background:#f2f5ff;border-color:#cbd5fb;transform:translateY(-1px)}
+.cover-edit-button:focus-visible{outline:3px solid rgba(76,112,240,.24);outline-offset:2px}
+.video-cover-edit{margin-top:8px}
+.route-cover-edit{margin-top:8px}
+@media(max-width:560px){.cover-edit-button{font-size:9px;padding:6px 8px}.playlist-catalog-footer .cover-edit-button{flex:1 1 auto}}

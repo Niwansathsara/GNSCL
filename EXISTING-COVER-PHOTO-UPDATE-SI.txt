@@ -1,0 +1,34 @@
+GNS CLASS LIBRARY — දැනට upload කර ඇති videos වලට Photo දාන්නේ මෙහෙමයි
+
+මෙම update එකෙන් දැනට Firebase/Firestore තුළ තිබෙන videos නැවත upload කිරීමට අවශ්‍ය නැහැ. Admin account එකෙන් sign in වී පහත පියවර අනුගමනය කරන්න.
+
+1. MAIN PLAYLIST photo එක වෙනස් කිරීම
+   - Library / Main Playlist cards පෙන්වන තැනට යන්න.
+   - අදාළ Main Playlist card එකේ “Change photo” තෝරන්න.
+   - JPG / PNG / WEBP photo එකක් තෝරන්න.
+   - එම Main Playlist එකේ දැනට තිබෙන videos සියල්ලට shared Main Playlist cover එක update වේ.
+   - Main Playlist එක ඇතුළට ගිය පසුව header එකේ “Change Main Playlist photo” බොත්තමත් භාවිත කළ හැක.
+
+2. PLAYLIST photo එක වෙනස් කිරීම
+   - අදාළ Main Playlist එක විවෘත කරන්න.
+   - අවශ්‍ය Playlist card එකේ “Change photo” තෝරන්න.
+   - Photo එක තෝරාගත් පසු එම Playlist එකට අයත් දැනට තිබෙන videos සියල්ලේ shared Playlist cover එක update වේ.
+
+3. තනි VIDEO එකක photo එක වෙනස් කිරීම
+   - අදාළ Playlist එක විවෘත කරන්න.
+   - අවශ්‍ය video card එකේ “Change photo” තෝරන්න.
+   - Photo එක තෝරන්න. එය අදාළ video එකට පමණක් යෙදේ.
+
+සටහන්
+- “Change photo” බොත්තම් පෙන්වන්නේ අවසර ලත් Admin account එකට පමණයි.
+- Photo එක browser එකෙන් JPEG ලෙස resize/compress කරලා Firestore එකට සුරකියි.
+- Photo එක තෝරා නොදුන් විට දැනට තිබෙන thumbnail/fallback හැසිරීම වෙනස් නොවේ.
+- Main Playlist / Playlist cover එකක් update කළ විට ඒ group එකේ දැනට පවතින videos වලටත් එම cover field එක ලියයි. එක් video එකකට තමන්ගේම photo එකක් තිබේ නම් එය video card එකේ ප්‍රමුඛව පෙන්වයි.
+- ZIP එකේ app.js සහ styles.css ඇතුළු සම්පූර්ණ website files අඩංගුයි.
+
+INSTALL
+1. ZIP එක Extract කරන්න.
+2. GitHub repository Niwansathsara/GNSCL හි root folder එකට ZIP එකේ files සියල්ල upload කර Replace කරන්න.
+3. Commit changes කරන්න.
+4. Website එක Ctrl + F5 කරලා Admin account එකෙන් sign in වෙන්න.
+5. Firestore Rules දැනට පවතින Cover Photo Update version එකේම තබන්න. එම rules වල videoCoverImage, mainPlaylistCoverImage, playlistCoverImage fields දැනටමත් අවසර දී ඇත. Rules වෙනස් කර නොමැති නම් නැවත publish කිරීම අවශ්‍ය නැහැ.

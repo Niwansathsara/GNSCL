@@ -1,0 +1,19 @@
+GNS Class Library — Existing Cover Photo Update Report
+
+Implemented:
+- Admin-only “Change photo” control for each existing video card.
+- Admin-only “Change photo” control for each existing Playlist card.
+- Admin-only “Change photo” control for each existing Main Playlist card, plus a control in the Main Playlist detail header.
+- Video photo updates only that video document.
+- Playlist photo updates the playlistCoverImage field on all existing videos in that subject + Main Playlist + Playlist group.
+- Main Playlist photo updates the mainPlaylistCoverImage field on all existing videos in that subject + Main Playlist group.
+- Existing YouTube thumbnails remain as fallback when no custom image exists.
+- Images are compressed using the existing compressor before being written to Firestore.
+- Group updates are chunked into 60-document batches to stay within Firestore request payload limits.
+- Existing design and other website features were not intentionally changed.
+
+Validation:
+- app.js passes Node syntax validation.
+- All HTML pages retain their existing app.js module reference.
+- Firestore rules already allow the three cover-photo fields; no rules change was needed for this patch.
+- This package was statically checked. A live authenticated browser session against the owner's Firebase project was not available for end-to-end testing.
