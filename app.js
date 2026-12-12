@@ -207,6 +207,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let memberStatsUid = null;
   let registeredAccountsCount = null;
   let presenceRecords = [];
+  let pendingMemberStatsUser = null;
+  let memberStatsLaunchTimer = null;
+  let sharedCacheWriteVersion = 0;
   const PRESENCE_ACTIVE_WINDOW_MS = 90 * 1000;
   let localVideos = readJSON(VIDEO_STORAGE, []);
   if (!Array.isArray(localVideos)) localVideos = [];
@@ -282,14 +285,38 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
   function writeSharedVideoCache(uid, videos) {
     if (!uid || !Array.isArray(videos)) return;
-    try {
-      sessionStorage.setItem(sharedVideoCacheKey(uid), JSON.stringify({
-        savedAt: Date.now(),
-        videos
-      }));
-      sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
-    } catch (_) {
-      // Caching is an optional speed improvement; the live Firestore listener remains authoritative.
+
+    // Keep the fast tab cache lightweight. Cover photos are stored in Firestore's
+    // persistent IndexedDB cache and are rehydrated by the live listener; copying
+    // every base64 photo into sessionStorage made login/navigation needlessly slow.
+    const lightweightVideos = videos.map((video) => {
+      const {
+        videoCoverImage,
+        mainPlaylistCoverImage,
+        playlistCoverImage,
+        ...metadata
+      } = video;
+      return metadata;
+    });
+    const payload = JSON.stringify({ savedAt: Date.now(), videos: lightweightVideos });
+    const version = ++sharedCacheWriteVersion;
+
+    const save = () => {
+      if (version !== sharedCacheWriteVersion) return;
+      try {
+        sessionStorage.setItem(sharedVideoCacheKey(uid), payload);
+        sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
+      } catch (_) {
+        // This cache is optional; Firestore IndexedDB remains the persistent source.
+      }
+    };
+
+    // Avoid serialising/writing large catalogues while the first lesson render is
+    // competing for the main thread. Save as soon as the browser is idle.
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(save, { timeout: 1200 });
+    } else {
+      window.setTimeout(save, 80);
     }
   }
 
@@ -415,8 +442,17 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     writeSharedVideoCache(cacheUserId, sharedVideos);
     render();
 
-    // Only server-confirmed data is used to publish the public aggregate counts.
-    if (isAdmin && isServerConfirmed) publishPublicLibraryStats(sharedVideos);
+    // Let the first confirmed lesson list render before doing member-counter
+    // writes/listeners. These counters are secondary and should not compete with
+    // the first library load.
+    if (isServerConfirmed) {
+      flushDeferredMemberStats();
+      if (isAdmin) {
+        window.setTimeout(() => {
+          if (currentUser && currentUser.uid === cacheUserId) publishPublicLibraryStats(sharedVideos);
+        }, 800);
+      }
+    }
   }
 
   function startFirestoreListener() {
@@ -442,6 +478,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
           hasResolvedVideoSource = true;
           videoSourceLoadError = true;
           render();
+          flushDeferredMemberStats();
           notify(`Could not load class videos (${error?.code || 'Firestore error'}). Check Firebase sign-in, project and Firestore Rules.`, 15000);
         } else {
           notify('Showing the last confirmed lessons. Live updates are temporarily unavailable.', 12000);
@@ -449,10 +486,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       }
     );
 
-    // Do not issue a second getDocsFromServer() for the same collection here.
-    // onSnapshot() already performs the initial server fetch and continues
-    // listening for changes. The previous extra request duplicated the full
-    // first-login download and competed with the listener for the same data.
+    // The initial onSnapshot event is the single source for both cached and
+    // server-confirmed data. Do not issue a second full collection download.
   }
 
   function stopFirestoreListener() {
@@ -535,6 +570,11 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   }
 
   function stopMemberStats() {
+    pendingMemberStatsUser = null;
+    if (memberStatsLaunchTimer) {
+      clearTimeout(memberStatsLaunchTimer);
+      memberStatsLaunchTimer = null;
+    }
     if (registeredUsersUnsubscribe) {
       registeredUsersUnsubscribe();
       registeredUsersUnsubscribe = null;
@@ -557,6 +597,27 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     updateMemberStats();
   }
 
+  function deferMemberStatsUntilLibraryReady(user) {
+    if (!user || pageRoute === 'login') return;
+    pendingMemberStatsUser = user;
+    // If a server-confirmed catalogue is already available (for example from a
+    // warmed persistent cache), let the lesson UI paint before counter writes.
+    if (hasConfirmedVideoSource) flushDeferredMemberStats();
+  }
+
+  function flushDeferredMemberStats() {
+    const user = pendingMemberStatsUser;
+    if (!user || memberStatsLaunchTimer) return;
+    pendingMemberStatsUser = null;
+    const uid = user.uid;
+    memberStatsLaunchTimer = window.setTimeout(() => {
+      memberStatsLaunchTimer = null;
+      if (currentUser && currentUser.uid === uid) {
+        startMemberStats(user);
+      }
+    }, 350);
+  }
+
   async function startMemberStats(user) {
     if (!db || !user) return;
 
@@ -574,21 +635,18 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     registeredAccountsCount = null;
     updateMemberStats();
 
-    // These two bookkeeping writes are independent. Run them together rather
-    // than making the presence heartbeat wait for the registered-user write.
-    // They are deliberately started after the lesson listener so first-login
-    // lesson loading gets priority over non-essential counters.
-    const bookkeeping = await Promise.allSettled([
-      setDoc(doc(db, 'libraryUsers', user.uid), {
+    try {
+      // Store only the Firebase UID as the document ID and a timestamp. No email is copied into Firestore.
+      // A user can write only their own UID document; only Admin can list/read the collection.
+      // Merge avoids adding duplicate records and the collection size counts unique accounts.
+      await setDoc(doc(db, 'libraryUsers', user.uid), {
         createdAt: serverTimestamp()
-      }, { merge: true }),
-      writePresenceHeartbeat(user.uid)
-    ]);
-    const failedBookkeeping = bookkeeping.filter((result) => result.status === 'rejected');
-    if (failedBookkeeping.length) {
-      failedBookkeeping.forEach((result) => console.warn('A member counter write failed:', result.reason));
+      }, { merge: true });
+      await writePresenceHeartbeat(user.uid);
+    } catch (error) {
+      console.error('Could not initialise member counters:', error);
       if (isAdmin) {
-        els.memberStatsNoteText.textContent = 'Some member counts could not load. Check Firestore Rules.';
+        els.memberStatsNoteText.textContent = 'Member counts could not load. Check Firestore Rules and try again.';
       }
     }
 
@@ -661,7 +719,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   function initializeAdminAccess() {
     applyAdminControls();
 
-    if (firebaseConfigured && auth) {
+    if (firebaseConfigured && auth && protectedRoutes.has(pageRoute)) {
       preloadSharedVideoCacheBeforeAuth();
     }
 
@@ -680,8 +738,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       return;
     }
 
-    // Load the public aggregate while signed out so the Home page can show true library counts.
-    startPublicLibraryStatsListener();
+    // The aggregate counters are displayed on Home only; do not add an extra
+    // Firestore request while opening the Library or completing the first login.
+    if (pageRoute === 'home') startPublicLibraryStatsListener();
 
     onAuthStateChanged(auth, (user) => {
       const previousUser = currentUser;
@@ -709,18 +768,21 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       applyAdminControls();
 
       if (currentUser) {
-        // Start the lessons listener immediately. Delay non-essential account
-        // counters slightly so the first videos query is not competing with
-        // profile/presence writes during a brand-new sign-in.
-        const signedInUid = currentUser.uid;
-        startFirestoreListener();
-        window.setTimeout(() => {
-          if (currentUser && currentUser.uid === signedInUid) {
-            startMemberStats(currentUser);
-          }
-        }, 1200);
         if (pageRoute === 'login') {
+          // The login page immediately redirects after Auth is restored. Starting
+          // the large lessons query here caused the same collection to download
+          // again on the destination page. Let the destination start it once.
           goToLoginDestinationIfReady();
+        } else if (protectedRoutes.has(pageRoute)) {
+          startFirestoreListener();
+          deferMemberStatsUntilLibraryReady(currentUser);
+        } else {
+          // Home/About do not need the video collection. Keep those pages light
+          // and initialise account/presence counters after the first paint.
+          const statsUser = currentUser;
+          window.setTimeout(() => {
+            if (currentUser && currentUser.uid === statsUser.uid) startMemberStats(statsUser);
+          }, 700);
         }
         if (pendingPageAfterAuth) {
           const requestedPage = pendingPageAfterAuth;
@@ -1616,7 +1678,7 @@ const mainName = (() => {
         image.onload = resolve;
         image.onerror = () => reject(new Error('Could not open the selected image.'));
       });
-      let scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+      let scale = Math.min(1, 720 / Math.max(image.naturalWidth, image.naturalHeight));
       for (let attempt = 0; attempt < 7; attempt++) {
         const width = Math.max(1, Math.round(image.naturalWidth * scale));
         const height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -1628,9 +1690,9 @@ const mainName = (() => {
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, width, height);
         context.drawImage(image, 0, 0, width, height);
-        for (const quality of [0.82, 0.74, 0.66, 0.58]) {
+        for (const quality of [0.76, 0.66, 0.56, 0.48]) {
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-          if (blob && blob.size <= 98000) {
+          if (blob && blob.size <= 42000) {
             const dataUrl = await new Promise((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () => resolve(String(reader.result || ''));
@@ -1640,7 +1702,7 @@ const mainName = (() => {
             if (dataUrl.length <= 140000) return dataUrl;
           }
         }
-        scale *= 0.82;
+        scale *= 0.86;
       }
       throw new Error('This image could not be compressed enough. Please choose a smaller photo.');
     } finally {

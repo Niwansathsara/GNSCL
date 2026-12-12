@@ -1,0 +1,22 @@
+GNS CLASS LIBRARY — FIRST LOGIN SUPER SPEED UPDATE
+
+මෙම ZIP එකේ app.js පමණක් ඇත. දැනට තිබෙන Firebase config, Firestore Rules, HTML, CSS හෝ video records වෙනස් කිරීම අවශ්‍ය නැත.
+
+මෙම update එකෙන්:
+1. Login page එකේ සිට Library page එකට යන විට videos collection එක කලින්ම load කරලා නැවත load වීම නවත්වයි.
+2. එකම videos collection එකට onSnapshot සහ getDocsFromServer මඟින් වෙනම full download දෙකක් යැවීම ඉවත් කරයි. onSnapshot එකම cache සහ server updates ලබා දෙයි.
+3. Lesson list එක මුලින් පෙන්වීමට ප්‍රමුඛතාව දෙයි; member/presence counters පසුව ආරම්භ කරයි.
+4. Session cache එකට base64 cover photos නැවත නැවත JSON stringify කරන්නේ නැත. Firestore persistent IndexedDB cache එක photo fields සඳහා භාවිත වේ.
+5. අලුතින් upload කරන cover photos 720px සහ ~42KB ඉලක්කයකින් compress කරයි.
+
+INSTALL:
+1. ZIP එක extract කරන්න.
+2. GitHub → Niwansathsara/GNSCL repository → root folder වෙත යන්න.
+3. ZIP එකේ app.js පමණක් upload කර පැරණි app.js එක Replace කරන්න.
+4. Commit Changes කරන්න.
+5. Cloudflare Pages deployment එක successful වූ පසු website එක Ctrl+F5 කරන්න.
+
+වැදගත්:
+- firestore.rules, firebase-config.js හෝ වෙනත් file එකක් මෙවර වෙනස් කරන්න එපා.
+- පළමු වරට browser එකක Firestore cache නොමැති නම් server එකෙන් දත්ත ලබාගැනීමට අවම වශයෙන් එක් network request එකක් අවශ්‍යයි. මෙම update එකෙන් Login page එකේ අමතර query එක සහ duplicate full collection read එක ඉවත් කරයි.
+- Existing videos/photos මැකෙන්නේ නැත.
