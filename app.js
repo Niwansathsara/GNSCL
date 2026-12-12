@@ -1657,6 +1657,11 @@ const mainName = (() => {
 
     activeNavTarget = target;
     currentPage = target === 'subjects' ? 'library' : target;
+    // Keep route-scoped CSS in sync with the view switched by this SPA.
+    // Without this, rules for the document's original route (for example
+    // data-page-route=home) keep hiding Library / Subjects / About even after
+    // JavaScript has removed their page-view-hidden class.
+    document.body.dataset.pageRoute = target;
     document.body.dataset.activePage = currentPage;
 
     const homeVisible = currentPage === 'home';

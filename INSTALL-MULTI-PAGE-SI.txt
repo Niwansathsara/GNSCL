@@ -77,3 +77,5 @@ LOGIN / PAGE NAVIGATION UPDATE
 - Home / Library / Subjects / About අතර navigation එක දැන් page reload නොකර current page එක තුළම මාරු වේ. ඒ නිසා Firebase auth state සහ account menu නැවත ආරම්භ නොවේ.
 - Firebase browser local persistence explicit කර ඇත. Main playlist / playlist / watch වැනි වෙනම HTML route එකකට යාමේදී account label එක flash නොවීමට session-only visual cache එකක් දමා ඇත.
 - එම cache එක login authority එකක් නොවේ; Admin buttons සහ Firestore permissions තවම Firebase වෙතින් සත්‍යාපනය කළ user එක මත පමණක් තීරණය වේ.
+
+Navigation repair included (2026-12-13): replace the files from this ZIP in the repository root, then commit and hard-refresh the site (Ctrl + F5). The fix keeps the CSS page route synchronized when moving between Home, Library, Subjects, and About without a document reload.

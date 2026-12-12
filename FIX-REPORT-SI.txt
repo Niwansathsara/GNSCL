@@ -1,0 +1,20 @@
+GNS CLASS LIBRARY — NAVIGATION FIX
+Date: 2026-12-13
+
+ගැටලුව:
+Home page එකෙන් Library / Subjects / About වෙත යන විට JavaScript එක view එක මාරු කළත්, CSS එක body එකේ මුල් data-page-route අගයට බැඳී තිබූ නිසා අලුත් section එක සැඟවී තිබුණා.
+
+නිවැරදි කිරීම:
+- app.js හි showPage() ක්‍රියාවලිය තුළ body.dataset.pageRoute ද target එකට update කරන ලදී.
+- ඒ අනුව CSS route visibility සහ JavaScript view state එක එකට ගැළපේ.
+- Home, Library, Subjects, About අතර navigation එක same page එක තුළ සිදුවේ. ඒ නිසා මේ navigation අතර Firebase Auth නැවත initialize/reload වීමක් නොවේ.
+- Browser Back / Forward සඳහා දැනට තිබෙන hash navigation සමඟ route update එක ක්‍රියා කරයි.
+
+Install:
+1. ZIP එක Extract කරන්න.
+2. ඇතුළත ඇති files සියල්ල GNSCL GitHub repository root එකට upload කර පැරණි files replace කරන්න.
+3. Commit changes කරන්න.
+4. Deploy අවසන් වූ පසු browser එකේ Ctrl + F5 කරන්න.
+
+සටහන:
+මෙම update එක source code navigation fix එකකි. Firebase Authentication / Firestore project settings වෙනස් කරන්නේ නැත.

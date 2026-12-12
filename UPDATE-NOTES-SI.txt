@@ -36,3 +36,8 @@ GNS CLASS LIBRARY — IN-SITE PLAYER + LOGIN NAVIGATION UPDATE
 - `app.js` JavaScript syntax check: passed.
 - 10 HTML pages: one player iframe each, no `openYoutubeLink` element, no duplicate IDs.
 - Firebase live auth, live Firestore, and real YouTube playback have not been tested against the production account from this environment.
+
+Navigation fix (2026-12-13):
+- Corrected the route-state mismatch that caused Home to appear while Library, Subjects, and About remained hidden.
+- The active page route now updates together with the visible section, so route-specific CSS and JavaScript stay in sync.
+- Page navigation remains in the same document; it does not reload Firebase Auth between Home, Library, Subjects, and About.
