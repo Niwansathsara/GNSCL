@@ -1,0 +1,24 @@
+GNS CLASS LIBRARY — LESSONS NOT LOADING FIX
+
+Screenshot එකේ පෙන්වූ තත්ත්වය
+Library page එකේ “All videos 0” සහ “Getting your library ready…” පෙන්වා තිබුණා. මෙය videos මකා දැමූ බවට සාක්ෂියක් නොවේ; Firestore listener එක local cache සහ server confirmation අතර රැඳී සිටිය හැකි තත්ත්වයක් විය හැකියි.
+
+හඳුනාගත් code ගැටලුව
+පෙර code එක hadSessionCache තිබුණොත් Firestore වෙතින් එන සෑම fromCache snapshot එකක්ම ඉවත දැමුවා. නමුත් onSnapshot() metadata changes ලබාගැනීමට includeMetadataChanges=true දී තිබුණේ නැහැ. Documents නොවෙනස්ව තිබුණොත් server confirmation එක metadata-only event එකක් බැවින් listener එකට එය නොලැබී, page එක loading/empty තත්ත්වයේ රැඳී සිටිය හැකියි.
+
+මෙම update එකේ වෙනස්කම්
+1. Videos listener එක includeMetadataChanges=true සමඟ subscribe කරයි.
+2. Session cache එකේ සැබෑ videos තිබේ නම් පමණක් stale local snapshots වලින් ඒවා overwrite කිරීම නවත්වයි.
+3. Session cache එක හිස් නම් Firestore local cache එකේ තිබෙන lessons පෙන්වීමට ඉඩ දෙයි; පසුව server snapshot එකෙන් තහවුරු කරයි.
+4. Server confirmation නොලැබුණොත් හෝ read permission/network error ආවොත් “0 lessons” ලෙස වැරදිව පෙන්වන්නේ නැතිව වෙනම loading/access error එකක් පෙන්වයි.
+5. Existing photo cover, playlist, navigation, login සහ video data code වෙනස් කරන්නේ නැහැ.
+
+INSTALL
+1. ZIP එක Extract කරන්න.
+2. සියලු website files GNSCL GitHub repository root එකට Replace කර Commit කරන්න.
+3. Firebase Console හි Firestore Rules දැනට Photo Save Fix ZIP එකේ rules ලෙස Publish කර තිබේ නම් වෙනස් කිරීමක් අවශ්‍ය නැහැ. එසේ නොවේ නම් කලින් ලබාදුන් Photo Save Fix ZIP එකේ firestore.rules නැවත Publish කරන්න.
+4. Cloudflare Pages deployment එක අවසන් වූ පසු gnscl.pages.dev/library වෙත ගොස් Ctrl+F5 කරන්න.
+5. Admin account එකෙන් sign in වී Library එකේ videos පෙන්වනවාද බලන්න.
+
+සටහන
+මෙම ZIP එකේ app.js syntax සහ archive integrity පරීක්ෂා කර ඇත. මෙතැනින් userගේ සජීවී Firebase project එකට ප්‍රවේශ වී Firestore හි documents පවතිනවාද කියා කියවීමට නොහැක. මෙම fix එක listener/load-state code එක නිවැරදි කරයි; Firestore collection එකේ records සැබෑවටම නොමැති නම් ඒවා නැවත ඇති කරන්නේ නැහැ.

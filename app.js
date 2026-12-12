@@ -351,44 +351,56 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
     const cacheUserId = currentUser.uid;
     const hadSessionCache = readSharedVideoCache(cacheUserId);
+    const hasWarmSessionVideos = hadSessionCache && sharedVideos.length > 0;
     if (hadSessionCache) render();
 
-    firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
-      // Firestore emits latency-compensated snapshots before the server accepts a write.
-      // If a photo update is rejected, that optimistic image disappears a few seconds later.
-      // Never render or cache snapshots while any video write is still pending; wait for
-      // the acknowledged server snapshot so rejected cover photos are never shown as saved.
-      if (snapshot.metadata?.hasPendingWrites) return;
+    // Request metadata events as well as document changes. Without this option,
+    // Firestore may emit a local-cache snapshot and later suppress the server-only
+    // fromCache=false confirmation when the documents themselves did not change.
+    // The old listener then stayed in its initial empty/loading state indefinitely.
+    firestoreUnsubscribe = onSnapshot(
+      collection(db, 'videos'),
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        // Do not publish optimistic writes as saved photos. The server-confirmed
+        // snapshot will follow once the write is accepted or rejected.
+        if (snapshot.metadata?.hasPendingWrites) return;
 
-      // A brand-new page can receive an empty in-memory cache snapshot before
-      // Firestore reaches the server. Keep the tab's warm catalogue until the
-      // authoritative server snapshot arrives, avoiding a false empty/404 flash.
-      // When a warm session cache exists, never replace it with an older local Firestore
-      // cache snapshot. Wait for the server snapshot so recently saved cover photos are
-      // not temporarily rolled back while moving between the site's separate HTML pages.
-      if (hadSessionCache && snapshot.metadata?.fromCache) return;
+        // Preserve a non-empty session catalogue against stale local snapshots,
+        // but do not discard useful Firestore cache documents when the session
+        // cache is absent or empty. This lets existing lessons appear immediately
+        // while the server confirmation is being fetched.
+        if (hasWarmSessionVideos && snapshot.metadata?.fromCache) return;
 
-      sharedVideos = snapshot.docs.map((item) => normalizeVideo({ ...item.data(), id: item.id })).filter(Boolean);
-      hasLoadedSharedVideos = true;
-      hasResolvedVideoSource = true;
-      if (!snapshot.metadata?.fromCache) hasConfirmedVideoSource = true;
-      videoSourceLoadError = false;
-      writeSharedVideoCache(cacheUserId, sharedVideos);
-      render();
-      // An authorised Admin's first load also seeds the public summary with the existing real counts.
-      if (isAdmin) publishPublicLibraryStats(sharedVideos);
-    }, (error) => {
-      console.error('Firestore read failed:', error);
-      hasResolvedVideoSource = true;
-      hasConfirmedVideoSource = true;
-      videoSourceLoadError = !hasLoadedSharedVideos;
-      render();
-      if (!hasLoadedSharedVideos) {
-        notify('Could not load the shared library. Check Firebase Firestore rules and setup.');
-      } else {
-        notify('Showing recently loaded lessons. The library could not refresh just now.');
+        const normalizedVideos = snapshot.docs
+          .map((item) => normalizeVideo({ ...item.data(), id: item.id }))
+          .filter(Boolean);
+
+        // A stale empty cache must not erase a non-empty warm session catalogue.
+        if (snapshot.metadata?.fromCache && normalizedVideos.length === 0 && sharedVideos.length > 0) return;
+
+        sharedVideos = normalizedVideos;
+        hasLoadedSharedVideos = true;
+        hasResolvedVideoSource = true;
+        if (!snapshot.metadata?.fromCache) hasConfirmedVideoSource = true;
+        videoSourceLoadError = false;
+        writeSharedVideoCache(cacheUserId, sharedVideos);
+        render();
+        // An authorised Admin's first server-confirmed load also seeds the public summary.
+        if (isAdmin && hasConfirmedVideoSource) publishPublicLibraryStats(sharedVideos);
+      },
+      (error) => {
+        console.error('Firestore read failed:', error);
+        hasResolvedVideoSource = true;
+        videoSourceLoadError = !hasConfirmedVideoSource;
+        render();
+        if (!hasConfirmedVideoSource) {
+          notify(`Could not load the shared library (${error?.code || 'Firestore error'}). Check sign-in and Firestore Rules.`, 15000);
+        } else {
+          notify('Showing recently loaded lessons. The library could not refresh just now.', 12000);
+        }
       }
-    });
+    );
   }
 
   function stopFirestoreListener() {
@@ -1226,7 +1238,15 @@ const mainName = (() => {
       els.emptyState.classList.toggle('hidden', !noVideosAtAll && filtered.length !== 0);
     }
     if (noVideosAtAll) {
-      if (isAdmin) {
+      if (videoSourceLoadError && !hasConfirmedVideoSource) {
+        els.emptyState.querySelector('h3').textContent = 'Could not load the class videos.';
+        els.emptyState.querySelector('p').textContent = 'The library could not confirm its videos from Firebase. Check your connection and sign-in, then refresh the page.';
+        els.emptyState.querySelector('.empty-tip').textContent = 'The lessons have not been deleted. This is a loading or access problem.';
+      } else if (!hasResolvedVideoSource && firebaseConfigured) {
+        els.emptyState.querySelector('h3').textContent = 'Loading your class videos…';
+        els.emptyState.querySelector('p').textContent = 'Connecting to the shared GNS Class Library. Your lessons will appear here shortly.';
+        els.emptyState.querySelector('.empty-tip').textContent = '';
+      } else if (isAdmin) {
         els.emptyState.querySelector('h3').textContent = 'Your next great lesson starts here.';
         els.emptyState.querySelector('p').textContent = 'Add a YouTube lesson and it will be published to the shared library for everyone.';
         els.emptyState.querySelector('.empty-tip').textContent = 'Only your authorised Google account can publish or remove videos.';
@@ -1258,8 +1278,15 @@ const mainName = (() => {
       els.videoGrid.classList.add('hidden');
       els.emptyState.classList.remove('hidden');
     }
-    if (noVideosAtAll) els.resultsLabel.textContent = 'A fresh start — add your first lesson';
-    else els.resultsLabel.textContent = `Showing ${filtered.length} of ${visibleCollectionCount} ${visibleCollectionCount === 1 ? 'video' : 'videos'}`;
+    if (videoSourceLoadError && !hasConfirmedVideoSource) {
+      els.resultsLabel.textContent = 'Could not connect to the shared library';
+    } else if (!hasResolvedVideoSource && firebaseConfigured) {
+      els.resultsLabel.textContent = 'Connecting to your library…';
+    } else if (noVideosAtAll) {
+      els.resultsLabel.textContent = 'A fresh start — add your first lesson';
+    } else {
+      els.resultsLabel.textContent = `Showing ${filtered.length} of ${visibleCollectionCount} ${visibleCollectionCount === 1 ? 'video' : 'videos'}`;
+    }
     const changed = !!els.search.value || selectedSubject !== 'all' || onlySaved;
     els.clearFilters.classList.toggle('hidden', !changed);
     els.favoritesToggle.setAttribute('aria-pressed', String(onlySaved));
