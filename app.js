@@ -7,7 +7,9 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  sendPasswordResetEmail
+  sendPasswordResetEmail,
+  setPersistence,
+  browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
 import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
@@ -102,6 +104,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     firebaseApp = initializeApp(firebaseConfig);
     auth = getAuth(firebaseApp);
     db = getFirestore(firebaseApp);
+    // Keep sign-in available across the site's full-page detail routes.
+    setPersistence(auth, browserLocalPersistence).catch((error) => {
+      console.warn('Could not set local sign-in persistence:', error);
+    });
   }
 
   const VIDEO_STORAGE = 'gns-class-library-local-v1';
@@ -161,6 +167,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let sharedVideos = [];
   let currentUser = null;
   let isAdmin = false;
+  let authStateResolved = false;
+  const AUTH_UI_SESSION_KEY = 'gns-auth-ui-session-v1';
   let firestoreUnsubscribe = null;
   let publicLibraryStatsUnsubscribe = null;
   let publicLibraryStats = null;
@@ -531,18 +539,40 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     updateMemberStats();
   });
 
+  function readCachedAuthUi() {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(AUTH_UI_SESSION_KEY) || 'null');
+      return cached && typeof cached.email === 'string' && cached.email.includes('@') ? cached : null;
+    } catch (_) { return null; }
+  }
+
+  function cacheAuthUi(user) {
+    try {
+      if (user && user.email) {
+        sessionStorage.setItem(AUTH_UI_SESSION_KEY, JSON.stringify({
+          email: String(user.email),
+          displayName: String(user.displayName || '')
+        }));
+      } else {
+        sessionStorage.removeItem(AUTH_UI_SESSION_KEY);
+      }
+    } catch (_) { /* Session storage is only a visual cache, never an auth authority. */ }
+  }
+
   function applyAdminControls() {
     document.querySelectorAll('[data-admin-only]').forEach((element) => {
+      // Admin controls are shown only after Firebase confirms the live user.
       element.classList.toggle('hidden', !isAdmin);
     });
 
-    const signedIn = Boolean(currentUser);
+    const cached = !authStateResolved ? readCachedAuthUi() : null;
+    const signedIn = Boolean(currentUser) || Boolean(cached);
     els.userAuthBtn.classList.toggle('hidden', signedIn);
     els.userAccountWrap.classList.toggle('hidden', !signedIn);
 
     if (signedIn) {
-      const email = String(currentUser.email || 'Signed-in user');
-      const display = String(currentUser.displayName || email.split('@')[0] || 'Account');
+      const email = String(currentUser?.email || cached?.email || 'Signed-in user');
+      const display = String(currentUser?.displayName || cached?.displayName || email.split('@')[0] || 'Account');
       els.userAccountEmail.textContent = email;
       els.userAccountAvatar.textContent = Array.from(display.trim())[0]?.toUpperCase() || 'U';
       els.userAccountBtn.title = `Signed in as ${email}`;
@@ -556,6 +586,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     applyAdminControls();
 
     if (!firebaseConfigured || !auth) {
+      authStateResolved = true;
+      cacheAuthUi(null);
+      applyAdminControls();
       loadSharedVideos();
       if (pageRoute === 'login') {
         userAuthModal?.classList.remove('hidden');
@@ -587,6 +620,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         } catch (_) { /* Session storage may be unavailable. */ }
       }
       currentUser = user || null;
+      authStateResolved = true;
+      cacheAuthUi(currentUser);
       isAdmin = Boolean(user)
         && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
         && user.emailVerified === true;
@@ -1368,7 +1403,7 @@ const mainName = (() => {
   const videoId = getYoutubeId(video.url);
 
   if (!videoId) {
-    window.open(video.url, '_blank', 'noopener,noreferrer');
+    notify('This lesson is not available in the GNS in-site player.');
     return;
   }
 
@@ -1381,7 +1416,6 @@ const mainName = (() => {
     video.teacher || 'GNS Class Library';
   document.getElementById('playerDescription').textContent =
     video.description || '';
-  document.getElementById('openYoutubeLink').href = video.url;
 
   // Move the player outside all playlist windows.
   if (els.playerModal.parentElement !== document.body) {
@@ -1393,8 +1427,11 @@ const mainName = (() => {
   els.playerModal.style.removeProperty('inset');
   els.playerModal.style.removeProperty('z-index');
 
+  // Privacy-enhanced embed. The iframe sandbox blocks popups and top-level
+  // navigation where the embedded player/browser permits it; it does not hide
+  // the underlying YouTube stream ID from a technically capable viewer.
   els.videoFrame.src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&playsinline=1`; 
 
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -1654,14 +1691,10 @@ const mainName = (() => {
   }
 
   function navigateTo(target) {
-    if (target === 'home' || target === 'about') {
-      goToRoute(target);
-      return;
-    }
-    if (target === 'library' || target === 'subjects') {
-      const destination = routeUrl(target, target === 'library' && selectedSubject !== 'all' ? { subject: selectedSubject } : {});
-      if (!currentUser) { sendToLogin(destination); return; }
-      goToRoute(target, target === 'library' && selectedSubject !== 'all' ? { subject: selectedSubject } : {});
+    // Home, Library, Subjects and About already share one document. Switch the
+    // visible view in-place so Firebase auth and the account menu never restart.
+    if (['home', 'library', 'subjects', 'about'].includes(target)) {
+      showPage(target, { push: true, scroll: true });
     }
   }
 

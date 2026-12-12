@@ -1,0 +1,38 @@
+GNS CLASS LIBRARY — IN-SITE PLAYER + LOGIN NAVIGATION UPDATE
+===========================================================
+
+මෙම ZIP එක 2026-12-06 දින ලබාදුන් GNS Class Library source package එක මත සකස් කර ඇත.
+
+1) VIDEO PLAYER UPDATE
+----------------------
+- Player එකේ තිබූ “Open on YouTube” පිටත link එක ඉවත් කර ඇත.
+- YouTube video එක GNS Class Library player frame එක තුළම play වීමට සකස් කර ඇත.
+- iframe sandbox එකෙන් popups සහ top-level navigation අවහිර කිරීමට උත්සාහ කරයි.
+- Support නොකරන / වැරදි video URL එකක් නම් අලුත් tab එකකට යවන්නේ නැතිව warning එකක් පෙන්වයි.
+
+ඉතා වැදගත් සීමාව:
+මෙම update එක YouTube hosting එක ඉවත් කරන්නේ නැත. Firestore video records වල දැනට තිබෙන `url` අගයන් YouTube links වේ. ඒවා YouTube සේවාවෙන්ම stream වේ. Browser developer tools / network requests මඟින් video identifier එක හෝ embed address එක තවමත් හඳුනාගත හැක. iframe sandbox එක සාමාන්‍යයෙන් පිටතට පැනීම සීමා කළත් link එක සම්පූර්ණයෙන් සඟවන්න හෝ screen recording / video copying වැළැක්වීමට නොහැක.
+
+ඔබ ඉල්ලූ පරිදි “YouTube කිසිසේත්ම භාවිත නොකර, GNS site එකෙන් පමණක් බලන්න, කිසිම video link එකක් ලබාගන්න බැරි වෙන්න” නම්, මුල් video files YouTube වෙතින් private video hosting එකකට ගෙන ගොස් authenticated / signed playback සකස් කළ යුතුයි. මේ ZIP එකට එම video files හෝ hosting account credentials ඇතුළත් නැති නිසා ඒ migration එක සිදු කර නැත.
+
+2) LOGIN / PAGE NAVIGATION UPDATE
+---------------------------------
+- Home / Library / Subjects / About අතර මාරුවීම දැන් එකම loaded document එක තුළ සිදුවේ; සාමාන්‍ය navigation එකේදී page reload / Firebase auth restart වීම වැළකේ.
+- Firebase browserLocalPersistence explicitly enabled කර ඇත.
+- Main Playlist / Playlist / Watch වැනි full-page routes වෙත ගිය විට account area එක login/register ලෙස කෙටි වේලාවකට ආපසු පෙනීම අඩු කිරීමට tab-session visual cache එකක් එක් කර ඇත.
+- Cache එක display එකට පමණි. Admin controls සහ Firestore access සත්‍යාපිත Firebase user එක මතම පදනම් වේ.
+
+3) INSTALL
+-----------
+1. ZIP එක Extract කරන්න.
+2. GitHub → Niwansathsara/GNSCL repository → root folder එකට files upload/replace කරන්න.
+3. ZIP එකේ සියලු files root එකට upload කර Commit changes කරන්න.
+4. ZIP එකේ `firebase-config.js` එකෙන් ඔබගේ දැනට වැඩ කරන Firebase config එක වෙනස් නොකරන්න. දැනට deploy කර ඇති config එක වෙනස් නම්, ඔබේ repository එකේ config එකම තබන්න.
+5. Firestore Rules වෙනස් කර නැත; මේ update එක සඳහා අලුත් Rules publish කිරීමක් අවශ්‍ය නැත.
+6. GitHub Pages deploy වුණාට පසු site එක hard refresh කර test කරන්න.
+
+4) TEST NOTES
+-------------
+- `app.js` JavaScript syntax check: passed.
+- 10 HTML pages: one player iframe each, no `openYoutubeLink` element, no duplicate IDs.
+- Firebase live auth, live Firestore, and real YouTube playback have not been tested against the production account from this environment.

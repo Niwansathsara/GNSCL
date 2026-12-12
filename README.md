@@ -63,3 +63,11 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Mobile screens now force text-style glyph presentation for interface symbols (for example the chemistry flask, lock, play, heart, arrows, stars and About-page marks) so they do not appear as colorful phone emoji.
 - This update runs only at viewport widths up to 768px. Desktop/laptop icon markup and styling are not changed.
 - Dynamic video cards and filter labels are also covered when they are re-rendered.
+
+
+## In-site playback and link privacy (important)
+The player now opens lessons inside the GNS Class Library page, removes the visible “Open on YouTube” link, and sandbox-restricts the embedded player from opening popups or navigating the top-level page where supported. Invalid/non-YouTube video records no longer open an external tab.
+
+**This does not make a YouTube-hosted video private or make its source impossible to obtain.** The video remains hosted and streamed by YouTube; its embed identifier and network requests can still be inspected by a technically capable viewer, and YouTube branding/player actions may still appear inside the frame. Browser-only code cannot reliably prevent recording, screen capture, or extraction of a publicly embeddable video. To achieve genuinely site-controlled access, the original video files must be migrated from YouTube to private video hosting with authenticated/signed playback (for example, a properly configured private streaming service). This ZIP does not perform that migration or upload any video files.
+
+The Home / Library / Subjects / About navigation now switches views in the current document rather than reloading it. Firebase local persistence is explicitly enabled, and a session-only account-label cache prevents the account area from briefly reverting to “Login / Register” on auxiliary full-page routes. The cached label is visual only; Firestore access and Admin controls still depend on Firebase's verified live auth state.
