@@ -340,67 +340,91 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     }
   }
 
-  function startFirestoreListener() {
-    if (!db || !currentUser) return;
-    if (firestoreUnsubscribe) {
-      if (isAdmin && hasLoadedSharedVideos) {
-        publishPublicLibraryStats(sharedVideos);
-      }
+  function applyFirestoreVideoSnapshot(snapshot, cacheUserId) {
+    if (!snapshot || !currentUser || currentUser.uid !== cacheUserId) return;
+
+    const normalizedVideos = snapshot.docs
+      .map((item) => normalizeVideo({ ...item.data(), id: item.id }))
+      .filter(Boolean);
+    const isFromCache = Boolean(snapshot.metadata?.fromCache);
+    const hasPendingWrites = Boolean(snapshot.metadata?.hasPendingWrites);
+    const isServerConfirmed = !isFromCache && !hasPendingWrites;
+
+    // A new page can start with an empty local Firestore cache. Do not mistake
+    // that temporary empty cache for an actually empty server collection.
+    if (isFromCache && normalizedVideos.length === 0 && !hasLoadedSharedVideos && sharedVideos.length === 0) {
       return;
     }
 
+    // A non-empty warm tab cache is more useful than an older local Firestore
+    // cache. The server read below and the non-cache listener snapshot replace it.
+    if (isFromCache && normalizedVideos.length === 0 && sharedVideos.length > 0) {
+      return;
+    }
+
+    // IMPORTANT: do not discard the entire query snapshot just because one
+    // document has a pending local write. That was preventing the lesson list
+    // from updating while photo writes were pending.
+    sharedVideos = normalizedVideos;
+    hasLoadedSharedVideos = true;
+    if (isServerConfirmed) {
+      hasResolvedVideoSource = true;
+      hasConfirmedVideoSource = true;
+    } else if (normalizedVideos.length > 0) {
+      // Non-empty cached data can be shown immediately while server data loads.
+      hasResolvedVideoSource = true;
+    }
+    videoSourceLoadError = false;
+    writeSharedVideoCache(cacheUserId, sharedVideos);
+    render();
+
+    // Only server-confirmed data is used to publish the public aggregate counts.
+    if (isAdmin && isServerConfirmed) publishPublicLibraryStats(sharedVideos);
+  }
+
+  function startFirestoreListener() {
+    if (!db || !currentUser) return;
+    if (firestoreUnsubscribe) return;
+
     const cacheUserId = currentUser.uid;
     const hadSessionCache = readSharedVideoCache(cacheUserId);
-    const hasWarmSessionVideos = hadSessionCache && sharedVideos.length > 0;
-    if (hadSessionCache) render();
+    if (hadSessionCache && sharedVideos.length > 0) render();
 
-    // Request metadata events as well as document changes. Without this option,
-    // Firestore may emit a local-cache snapshot and later suppress the server-only
-    // fromCache=false confirmation when the documents themselves did not change.
-    // The old listener then stayed in its initial empty/loading state indefinitely.
+    const videosCollection = collection(db, 'videos');
+
+    // Subscribe first so real-time updates are never missed while the explicit
+    // server read is in flight. Metadata events are enabled for the transition
+    // from local cache to the server-confirmed snapshot.
     firestoreUnsubscribe = onSnapshot(
-      collection(db, 'videos'),
+      videosCollection,
       { includeMetadataChanges: true },
-      (snapshot) => {
-        // Do not publish optimistic writes as saved photos. The server-confirmed
-        // snapshot will follow once the write is accepted or rejected.
-        if (snapshot.metadata?.hasPendingWrites) return;
-
-        // Preserve a non-empty session catalogue against stale local snapshots,
-        // but do not discard useful Firestore cache documents when the session
-        // cache is absent or empty. This lets existing lessons appear immediately
-        // while the server confirmation is being fetched.
-        if (hasWarmSessionVideos && snapshot.metadata?.fromCache) return;
-
-        const normalizedVideos = snapshot.docs
-          .map((item) => normalizeVideo({ ...item.data(), id: item.id }))
-          .filter(Boolean);
-
-        // A stale empty cache must not erase a non-empty warm session catalogue.
-        if (snapshot.metadata?.fromCache && normalizedVideos.length === 0 && sharedVideos.length > 0) return;
-
-        sharedVideos = normalizedVideos;
-        hasLoadedSharedVideos = true;
-        hasResolvedVideoSource = true;
-        if (!snapshot.metadata?.fromCache) hasConfirmedVideoSource = true;
-        videoSourceLoadError = false;
-        writeSharedVideoCache(cacheUserId, sharedVideos);
-        render();
-        // An authorised Admin's first server-confirmed load also seeds the public summary.
-        if (isAdmin && hasConfirmedVideoSource) publishPublicLibraryStats(sharedVideos);
-      },
+      (snapshot) => applyFirestoreVideoSnapshot(snapshot, cacheUserId),
       (error) => {
-        console.error('Firestore read failed:', error);
-        hasResolvedVideoSource = true;
-        videoSourceLoadError = !hasConfirmedVideoSource;
-        render();
+        console.error('Firestore live listener failed:', error);
         if (!hasConfirmedVideoSource) {
-          notify(`Could not load the shared library (${error?.code || 'Firestore error'}). Check sign-in and Firestore Rules.`, 15000);
+          hasResolvedVideoSource = true;
+          videoSourceLoadError = true;
+          render();
+          notify(`Could not load class videos (${error?.code || 'Firestore error'}). Check Firebase sign-in, project and Firestore Rules.`, 15000);
         } else {
-          notify('Showing recently loaded lessons. The library could not refresh just now.', 12000);
+          notify('Showing the last confirmed lessons. Live updates are temporarily unavailable.', 12000);
         }
       }
     );
+
+    // A separate server-only fetch makes initial loading independent of a
+    // metadata-only listener event. It also gives a concrete error when the
+    // signed-in browser cannot read the videos collection from this Firebase project.
+    getDocsFromServer(videosCollection)
+      .then((snapshot) => applyFirestoreVideoSnapshot(snapshot, cacheUserId))
+      .catch((error) => {
+        console.error('Firestore server read failed:', error);
+        if (!currentUser || currentUser.uid !== cacheUserId || hasConfirmedVideoSource) return;
+        hasResolvedVideoSource = true;
+        videoSourceLoadError = true;
+        render();
+        notify(`Could not read lessons from Firebase (${error?.code || 'Firestore error'}). Check the signed-in account, Firebase project and Firestore Rules.`, 15000);
+      });
   }
 
   function stopFirestoreListener() {
@@ -1645,7 +1669,7 @@ const mainName = (() => {
   function describePhotoSaveError(error) {
     const code = String(error?.code || '').toLowerCase();
     if (code.includes('permission-denied')) {
-      return 'Firebase denied the photo save (permission-denied). The Firestore Rules currently published in project gnscl-1291a do not allow this photo-only update. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then retry.';
+      return "Firebase denied the photo save (permission-denied). The Firestore Rules currently published in project gnscl-1291a do not allow this photo-only update. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then retry.";
     }
     if (code.includes('unauthenticated')) {
       return 'Your admin session has expired. Sign out, sign in again with the authorised admin account, and retry.';
@@ -1840,7 +1864,7 @@ const mainName = (() => {
     } catch (error) {
       console.error('Publishing failed:', error);
       els.formError.textContent = error?.code === 'permission-denied'
-        ? 'Firebase denied the video/photo save. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then try again.'
+        ? "Firebase denied the video/photo save. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then try again."
         : (error?.message || 'Could not publish the video. Check the Firebase connection and admin sign-in.');
       els.formError.classList.remove('hidden');
     }
