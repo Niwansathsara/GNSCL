@@ -9,7 +9,7 @@ import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, deleteField, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -448,6 +448,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     if (isServerConfirmed) {
       flushDeferredMemberStats();
       if (isAdmin) {
+        // One-time background migration moves old Base64 photo blobs out of /videos.
+        // Subsequent first-login lesson queries then download only small metadata.
+        migrateLegacyCoverPhotos(sharedVideos);
         window.setTimeout(() => {
           if (currentUser && currentUser.uid === cacheUserId) publishPublicLibraryStats(sharedVideos);
         }, 800);
@@ -870,6 +873,10 @@ const mainPlaylist = (() => {
   const videoCoverImage = safeImage(input.videoCoverImage);
   const mainPlaylistCoverImage = safeImage(input.mainPlaylistCoverImage);
   const playlistCoverImage = safeImage(input.playlistCoverImage);
+  const safeCoverRef = (value) => /^cover_[a-f0-9]{64}$/.test(String(value || '').trim()) ? String(value).trim() : '';
+  const videoCoverImageRef = safeCoverRef(input.videoCoverImageRef);
+  const mainPlaylistCoverImageRef = safeCoverRef(input.mainPlaylistCoverImageRef);
+  const playlistCoverImageRef = safeCoverRef(input.playlistCoverImageRef);
 
   if (!title || !isValidYouTubeUrl(url)) return null;
 
@@ -883,12 +890,177 @@ const mainPlaylist = (() => {
     url,
     description: String(input.description || '').trim().slice(0, 180),
     createdAt: Number(input.createdAt) || Date.now(),
-    ...(videoCoverImage ? { videoCoverImage } : {}),
+    ...(videoCoverImage ? { videoCoverImage } : {}), // Legacy field; migrated to coverImages on the next Admin sync.
     ...(mainPlaylistCoverImage ? { mainPlaylistCoverImage } : {}),
     ...(playlistCoverImage ? { playlistCoverImage } : {}),
+    ...(videoCoverImageRef ? { videoCoverImageRef } : {}),
+    ...(mainPlaylistCoverImageRef ? { mainPlaylistCoverImageRef } : {}),
+    ...(playlistCoverImageRef ? { playlistCoverImageRef } : {}),
     ...(hasValidPasswordLock ? { passwordSalt, passwordHash } : {})
   };
 }
+
+  // Cover photo bytes live in their own documents, not inside every video record.
+  // This keeps the initial /videos query small even when a library has many lessons.
+  const coverImageDataCache = new Map();
+  const coverImagePromiseCache = new Map();
+  let coverImageObserver = null;
+  let legacyCoverMigrationPromise = null;
+
+  async function coverImageDocumentId(dataUrl) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataUrl));
+    const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return `cover_${hex}`;
+  }
+
+  async function storeCoverImage(dataUrl) {
+    if (!db || !currentUser || !isAdmin) throw new Error('Only the verified site admin can save cover photos.');
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl || '')) || dataUrl.length > 140000) {
+      throw new Error('The compressed cover photo is invalid or too large.');
+    }
+    const imageId = await coverImageDocumentId(dataUrl);
+    const imageRef = doc(db, 'coverImages', imageId);
+    // setDoc resolves only after the server acknowledges this image document.
+    await setDoc(imageRef, {
+      dataUrl,
+      contentType: 'image/jpeg',
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    coverImageDataCache.set(imageId, dataUrl);
+    return imageId;
+  }
+
+  async function fetchCoverImageData(imageId) {
+    if (coverImageDataCache.has(imageId)) return coverImageDataCache.get(imageId);
+    if (coverImagePromiseCache.has(imageId)) return coverImagePromiseCache.get(imageId);
+    const request = getDoc(doc(db, 'coverImages', imageId)).then((snapshot) => {
+      if (!snapshot.exists()) throw new Error(`Cover image ${imageId} was not found.`);
+      const data = snapshot.data() || {};
+      if (typeof data.dataUrl !== 'string' || !data.dataUrl.startsWith('data:image/jpeg;base64,')) {
+        throw new Error(`Cover image ${imageId} contains invalid data.`);
+      }
+      coverImageDataCache.set(imageId, data.dataUrl);
+      return data.dataUrl;
+    }).finally(() => coverImagePromiseCache.delete(imageId));
+    coverImagePromiseCache.set(imageId, request);
+    return request;
+  }
+
+  async function hydrateCoverImageElement(image) {
+    const imageId = image?.dataset?.coverImageId || '';
+    if (!imageId || image.dataset.coverImageLoaded === 'yes' || image.dataset.coverImageLoading === 'yes') return;
+    image.dataset.coverImageLoading = 'yes';
+    try {
+      const dataUrl = await fetchCoverImageData(imageId);
+      if (!image.isConnected || image.dataset.coverImageId !== imageId) return;
+      image.src = dataUrl;
+      if (typeof image.decode === 'function') {
+        try { await image.decode(); } catch (_) { /* onerror below handles unusable image bytes */ }
+      }
+      if (!image.isConnected) return;
+      image.dataset.coverImageLoaded = 'yes';
+      image.classList.remove('hidden');
+      const fallback = image.parentElement?.querySelector('.video-youtube-fallback, .fallback-art');
+      fallback?.classList.add('hidden');
+    } catch (error) {
+      console.warn('Cover image could not be loaded:', imageId, error);
+      image.classList.add('hidden');
+      const fallback = image.parentElement?.querySelector('.video-youtube-fallback, .fallback-art');
+      fallback?.classList.remove('hidden');
+    } finally {
+      image.dataset.coverImageLoading = 'no';
+    }
+  }
+
+  function hydrateVisibleCoverImages() {
+    if (!els.videoGrid || !db || !currentUser) return;
+    const images = els.videoGrid.querySelectorAll('img[data-cover-image-id]');
+    if (!images.length) return;
+    if (!('IntersectionObserver' in window)) {
+      images.forEach((image) => hydrateCoverImageElement(image));
+      return;
+    }
+    if (!coverImageObserver) {
+      coverImageObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          coverImageObserver.unobserve(entry.target);
+          hydrateCoverImageElement(entry.target);
+        });
+      }, { root: null, rootMargin: '300px 0px', threshold: 0.01 });
+    }
+    coverImageObserver.disconnect();
+    images.forEach((image) => {
+      if (image.dataset.coverImageLoaded !== 'yes' && image.dataset.coverImageLoading !== 'yes') {
+        coverImageObserver.observe(image);
+      }
+    });
+  }
+
+  async function migrateLegacyCoverPhotos(videos) {
+    if (!isAdmin || !db || !currentUser || legacyCoverMigrationPromise) return legacyCoverMigrationPromise;
+    const legacyFields = ['videoCoverImage', 'mainPlaylistCoverImage', 'playlistCoverImage'];
+    const legacyVideos = (videos || []).filter((video) => legacyFields.some((field) =>
+      typeof video[field] === 'string' && video[field].startsWith('data:image/jpeg;base64,')
+    ));
+    if (!legacyVideos.length) return null;
+
+    const migrationUid = currentUser.uid;
+    legacyCoverMigrationPromise = (async () => {
+      notify(`Optimizing ${legacyVideos.length} lesson cover records for faster loading…`, 15000);
+      const idByData = new Map();
+      const dataToId = (dataUrl) => {
+        if (!dataUrl) return Promise.resolve('');
+        if (!idByData.has(dataUrl)) idByData.set(dataUrl, storeCoverImage(dataUrl));
+        return idByData.get(dataUrl);
+      };
+
+      const migrated = [];
+      // Process in small groups so the first-time conversion does not freeze the UI.
+      for (let start = 0; start < legacyVideos.length; start += 4) {
+        const group = legacyVideos.slice(start, start + 4);
+        const values = await Promise.all(group.map(async (video) => {
+          const update = {};
+          if (video.videoCoverImage) update.videoCoverImageRef = await dataToId(video.videoCoverImage);
+          if (video.mainPlaylistCoverImage) update.mainPlaylistCoverImageRef = await dataToId(video.mainPlaylistCoverImage);
+          if (video.playlistCoverImage) update.playlistCoverImageRef = await dataToId(video.playlistCoverImage);
+          return { video, update };
+        }));
+        migrated.push(...values);
+      }
+
+      for (let start = 0; start < migrated.length; start += 250) {
+        const batch = writeBatch(db);
+        migrated.slice(start, start + 250).forEach(({ video, update }) => {
+          const patch = { ...update };
+          legacyFields.forEach((field) => {
+            if (video[field]) patch[field] = deleteField();
+          });
+          batch.update(doc(db, 'videos', video.id), patch);
+        });
+        await batch.commit();
+      }
+
+      if (!currentUser || currentUser.uid !== migrationUid) return;
+      const refsById = new Map(migrated.map(({ video, update }) => [video.id, update]));
+      sharedVideos = sharedVideos.map((video) => {
+        const refs = refsById.get(video.id);
+        if (!refs) return video;
+        const next = { ...video, ...refs };
+        legacyFields.forEach((field) => delete next[field]);
+        return next;
+      });
+      writeSharedVideoCache(migrationUid, sharedVideos);
+      render();
+      notify('Cover photos optimized. Lessons will now load without downloading every photo.', 8000);
+    })().catch((error) => {
+      console.error('Legacy cover photo optimization failed:', error);
+      notify(`Photo optimization failed (${error?.code || error?.message || 'unknown error'}). Existing photos were kept.`, 15000);
+    }).finally(() => {
+      legacyCoverMigrationPromise = null;
+    });
+    return legacyCoverMigrationPromise;
+  }
 
   function makeId() {
     return `gns-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -976,7 +1148,8 @@ const mainPlaylist = (() => {
     ` : '';
     const customCover = (preferSharedCover && sharedCover)
       ? sharedCover
-      : (video.videoCoverImage || sharedCover || '');
+      : (video.videoCoverImageRef || video.videoCoverImage || sharedCover || '');
+    const isCoverRef = /^cover_[a-f0-9]{64}$/.test(String(customCover || ''));
     const loading = prioritize ? 'eager' : 'lazy';
     const priority = prioritize ? 'high' : 'low';
     const artFallback = `<div class="thumb-subject-art ${art.cls} fallback-art${customCover || videoId ? ' hidden' : ''}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>`;
@@ -984,6 +1157,9 @@ const mainPlaylist = (() => {
       ? `<img class="video-youtube-fallback${customCover ? ' hidden' : ''}${locked ? ' video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');const art=this.nextElementSibling;if(art)art.classList.remove('hidden')" />`
       : '';
 
+    if (isCoverRef) {
+      return `<img class="video-custom-cover hidden${locked ? ' video-password-locked-media' : ''}" data-cover-image-id="${safeText(customCover)}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" alt="" />${youtubeFallback || artFallback}${lockOverlay}`;
+    }
     if (customCover) {
       return `<img class="video-custom-cover${locked ? ' video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="${safeText(customCover)}" alt="" onerror="this.classList.add('hidden');const fallback=this.nextElementSibling;if(fallback)fallback.classList.remove('hidden')" />${youtubeFallback || artFallback}${lockOverlay}`;
     }
@@ -1187,7 +1363,8 @@ const mainName = (() => {
       : main.name;
 
     const newest = main.items[0];
-    const mainCover = main.items.find((item) => item.mainPlaylistCoverImage)?.mainPlaylistCoverImage || '';
+    const mainCoverItem = main.items.find((item) => item.mainPlaylistCoverImageRef || item.mainPlaylistCoverImage);
+    const mainCover = mainCoverItem?.mainPlaylistCoverImageRef || mainCoverItem?.mainPlaylistCoverImage || '';
 
     return `
       <article class="playlist-catalog-card">
@@ -1225,7 +1402,8 @@ const mainName = (() => {
   const lessonCards = activeCategory
     ? activeCategory.lessons.map((lesson, index) => {
         const newest = lesson.items[0];
-        const playlistCover = lesson.items.find((item) => item.playlistCoverImage)?.playlistCoverImage || '';
+        const playlistCoverItem = lesson.items.find((item) => item.playlistCoverImageRef || item.playlistCoverImage);
+        const playlistCover = playlistCoverItem?.playlistCoverImageRef || playlistCoverItem?.playlistCoverImage || '';
 
         return `
           <article class="playlist-catalog-card">
@@ -1301,7 +1479,7 @@ const mainName = (() => {
         <span class="playlist-route-count">${activeLesson.items.length} videos</span>
       </header>
       <div class="playlist-view-grid">
-        ${activeLesson.items.map((video, index) => renderVideoCard(video, index, activeLesson.items.find((item) => item.playlistCoverImage)?.playlistCoverImage || '')).join('')}
+        ${activeLesson.items.map((video, index) => renderVideoCard(video, index, (activeLesson.items.find((item) => item.playlistCoverImageRef || item.playlistCoverImage)?.playlistCoverImageRef || activeLesson.items.find((item) => item.playlistCoverImageRef || item.playlistCoverImage)?.playlistCoverImage || ''))).join('')}
       </div>
     </section>
   ` : '';
@@ -1353,6 +1531,7 @@ const mainName = (() => {
     els.statSubjects.textContent = String(displayedSubjectCount);
     els.statSaved.textContent = String(displayedSavedCount);
     els.videoGrid.innerHTML = renderPlaylistGroups(filtered);
+    hydrateVisibleCoverImages();
     const noVideosAtAll = all.length === 0;
     const unlockedCount = all.filter((video) => !hasVideoPasswordLock(video)).length;
     const lockedCount = all.length - unlockedCount;
@@ -1812,10 +1991,16 @@ const mainName = (() => {
       }
 
       const field = target.kind === 'video'
+        ? 'videoCoverImageRef'
+        : target.kind === 'main'
+          ? 'mainPlaylistCoverImageRef'
+          : 'playlistCoverImageRef';
+      const legacyField = target.kind === 'video'
         ? 'videoCoverImage'
         : target.kind === 'main'
           ? 'mainPlaylistCoverImage'
           : 'playlistCoverImage';
+      const imageId = await storeCoverImage(imageData);
 
       // Use update() rather than merge-set: a missing document must fail instead of
       // accidentally becoming a partial record. Keep batches small and wait for each
@@ -1824,7 +2009,7 @@ const mainName = (() => {
       for (let offset = 0; offset < affectedVideos.length; offset += batchSize) {
         const batch = writeBatch(db);
         affectedVideos.slice(offset, offset + batchSize).forEach((video) => {
-          batch.update(doc(db, 'videos', video.id), { [field]: imageData });
+          batch.update(doc(db, 'videos', video.id), { [field]: imageId, [legacyField]: deleteField() });
         });
         await batch.commit();
       }
@@ -1835,7 +2020,7 @@ const mainName = (() => {
         const group = affectedVideos.slice(offset, offset + batchSize);
         const snapshots = await Promise.all(group.map((video) => getDocFromServer(doc(db, 'videos', video.id))));
         const allConfirmed = snapshots.every((snapshot) =>
-          snapshot.exists() && snapshot.data()?.[field] === imageData
+          snapshot.exists() && snapshot.data()?.[field] === imageId && !snapshot.data()?.[legacyField]
         );
         if (!allConfirmed) {
           throw new Error('Firebase did not confirm the photo on every selected video. No success was reported.');
@@ -1844,9 +2029,12 @@ const mainName = (() => {
 
       // Update local state only after every server write and server read-back succeeds.
       const affectedIds = new Set(affectedVideos.map((video) => video.id));
-      sharedVideos = sharedVideos.map((video) => affectedIds.has(video.id)
-        ? { ...video, [field]: imageData }
-        : video);
+      sharedVideos = sharedVideos.map((video) => {
+        if (!affectedIds.has(video.id)) return video;
+        const updated = { ...video, [field]: imageId };
+        delete updated[legacyField];
+        return updated;
+      });
       writeSharedVideoCache(currentUser.uid, sharedVideos);
       render();
 
@@ -1931,12 +2119,28 @@ const mainName = (() => {
       return;
     }
 
+    let videoCoverImageRef = '';
+    let mainPlaylistCoverImageRef = '';
+    let playlistCoverImageRef = '';
+    try {
+      [videoCoverImageRef, mainPlaylistCoverImageRef, playlistCoverImageRef] = await Promise.all([
+        videoCoverImage ? storeCoverImage(videoCoverImage) : '',
+        mainPlaylistCoverImage ? storeCoverImage(mainPlaylistCoverImage) : '',
+        playlistCoverImage ? storeCoverImage(playlistCoverImage) : ''
+      ]);
+    } catch (error) {
+      console.error('Could not save cover photo files:', error);
+      els.formError.textContent = `Could not save cover photo (${error?.code || error?.message || 'Firestore error'}). The video has not been published.`;
+      els.formError.classList.remove('hidden');
+      return;
+    }
+
     const videoData = {
       id: makeId(), title: form.get('title'), subject: form.get('subject'), mainPlaylist: form.get('mainPlaylist'), playlist: form.get('playlist'), teacher: form.get('teacher'),
       url, description: form.get('description'), createdAt: Date.now(),
-      ...(videoCoverImage ? { videoCoverImage } : {}),
-      ...(mainPlaylistCoverImage ? { mainPlaylistCoverImage } : {}),
-      ...(playlistCoverImage ? { playlistCoverImage } : {})
+      ...(videoCoverImageRef ? { videoCoverImageRef } : {}),
+      ...(mainPlaylistCoverImageRef ? { mainPlaylistCoverImageRef } : {}),
+      ...(playlistCoverImageRef ? { playlistCoverImageRef } : {})
     };
     // Add password metadata only when the owner chose to lock this video.
     if (wantsPasswordLock) {
@@ -1948,13 +2152,13 @@ const mainName = (() => {
     if (!next) return;
     try {
       await setDoc(doc(db, 'videos', next.id), next);
-      if (videoCoverImage || mainPlaylistCoverImage || playlistCoverImage) {
+      if (videoCoverImageRef || mainPlaylistCoverImageRef || playlistCoverImageRef) {
         const verifySnapshot = await getDocFromServer(doc(db, 'videos', next.id));
         const savedData = verifySnapshot.exists() ? verifySnapshot.data() : null;
         const coversConfirmed = !!savedData
-          && (!videoCoverImage || savedData.videoCoverImage === videoCoverImage)
-          && (!mainPlaylistCoverImage || savedData.mainPlaylistCoverImage === mainPlaylistCoverImage)
-          && (!playlistCoverImage || savedData.playlistCoverImage === playlistCoverImage);
+          && (!videoCoverImageRef || savedData.videoCoverImageRef === videoCoverImageRef)
+          && (!mainPlaylistCoverImageRef || savedData.mainPlaylistCoverImageRef === mainPlaylistCoverImageRef)
+          && (!playlistCoverImageRef || savedData.playlistCoverImageRef === playlistCoverImageRef);
         if (!coversConfirmed) throw new Error('The selected cover photo could not be confirmed on the server. Please try again.');
       }
       selectedSubject = next.subject;
