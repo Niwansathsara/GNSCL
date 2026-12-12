@@ -11,7 +11,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -343,8 +343,18 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   function applyFirestoreVideoSnapshot(snapshot, cacheUserId) {
     if (!snapshot || !currentUser || currentUser.uid !== cacheUserId) return;
 
+    // Ignore only documents that still contain unacknowledged local writes.
+    // Firestore can optimistically show a selected cover for a moment before
+    // rejecting the write. Keeping the last confirmed version prevents that
+    // short-lived photo from flashing and then disappearing.
+    const previouslyConfirmedById = new Map(sharedVideos.map((video) => [video.id, video]));
     const normalizedVideos = snapshot.docs
-      .map((item) => normalizeVideo({ ...item.data(), id: item.id }))
+      .map((item) => {
+        if (item.metadata?.hasPendingWrites) {
+          return previouslyConfirmedById.get(item.id) || null;
+        }
+        return normalizeVideo({ ...item.data(), id: item.id });
+      })
       .filter(Boolean);
     const isFromCache = Boolean(snapshot.metadata?.fromCache);
     const hasPendingWrites = Boolean(snapshot.metadata?.hasPendingWrites);
@@ -1516,8 +1526,11 @@ const mainName = (() => {
   // Privacy-enhanced embed. The iframe sandbox blocks popups and top-level
   // navigation where the embedded player/browser permits it; it does not hide
   // the underlying YouTube stream ID from a technically capable viewer.
+  // Hide YouTube's player control bar (including its built-in share/copy
+  // controls) where the embed supports it. YouTube still controls its own
+  // branding and end-screen recommendations inside the cross-origin iframe.
   els.videoFrame.src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&playsinline=1`; 
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&controls=0&rel=0&playsinline=1&disablekb=1&fs=0&iv_load_policy=3`;
 
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';

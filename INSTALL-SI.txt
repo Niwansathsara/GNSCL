@@ -1,0 +1,38 @@
+GNS CLASS LIBRARY — PHOTO SAVE + PLAYER CONTROLS FIX
+
+මෙම update එකේ files දෙකක් ඇත:
+- app.js: Website එකේ code update එකයි.
+- firestore.rules: Photo field එක වෙනම, admin-only update කිරීමට අවශ්‍ය Firebase Rules update එකයි.
+
+1) GITHUB WEBSITE FILE
+1. ZIP එක Extract කරන්න.
+2. GitHub → Niwansathsara/GNSCL repository → root folder එකට යන්න.
+3. ZIP එකේ app.js file එක පමණක් upload කර පැරණි app.js එක Replace කරන්න.
+4. Commit changes කරන්න.
+
+2) FIRESTORE RULES — අනිවාර්යයි
+GitHub එකට firestore.rules upload කිරීමෙන් Firebase rules publish වෙන්නේ නැහැ.
+1. Firebase Console → project gnscl-1291a → Firestore Database → Rules යන්න.
+2. ZIP එකේ firestore.rules file එකේ සම්පූර්ණ content එක Rules editor එකට paste කරන්න.
+3. isSiteAdmin() function එකේ email එක firebase-config.js හි adminEmail එකට හරියටම සමාන බව පරීක්ෂා කරන්න. මේ package එකේ email: niwansathsara76@gmail.com
+4. Publish ඔබන්න.
+
+3) VERIFY
+1. https://gnscl.pages.dev/library විවෘත කරන්න.
+2. Ctrl + F5 ඔබන්න.
+3. Admin account එකෙන් sign in වී එක් video එකක Change photo කර බලන්න.
+4. Photo එක Save වුණා නම් page එක refresh කර නැවත බලන්න.
+
+PHOTO SAVE LOGIC
+- Firestore local pending-write snapshot එකෙන් photo එක තාවකාලිකව දිස්වී පසුව නැතිවීම වැළැක්වීමට pending-write document UI එකට apply නොකරයි.
+- Save operation එක server write acknowledgement සහ server read-back සාර්ථක වූ පසු පමණක් local state update කරයි.
+- Error එකක් ලැබුණොත් toast එකේ Firebase error code/message පෙන්වයි.
+- Firestore read fallback සඳහා භාවිත කරන getDocsFromServer import එකත් නිවැරදිව ඇතුළත් කර ඇත.
+
+PLAYER
+- YouTube iframe controls=0, rel=0, disablekb=1, iv_load_policy=3 ашиглана.
+- controls=0 нь YouTube player control bar එක (එහි Share/Copy controls ඇතුළුව) සඟවයි.
+- YouTube iframe එක තුළ YouTube විසින්ම පාලනය කරන channel avatar/title සහ end-screen recommendations සම්පූර්ණයෙන් ඉවත් කිරීමට embed parameters වලින් අවසර නැත. rel=0 related videos සම්පූර්ණයෙන් අක්‍රිය නොකරයි; ඒවා මුල් video channel එකට සීමා කරයි.
+
+වැදගත්
+Rules Publish නොකළොත් photo write එක permission-denied විය හැකියි. GitHub upload එකෙන් Firestore Rules වෙනස් නොවේ.

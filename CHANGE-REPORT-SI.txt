@@ -1,0 +1,20 @@
+වෙනස් කළේ ඉල්ලූ කොටස් පමණි.
+
+1. Photo save:
+- Firestore local pending-write snapshot එකෙන් පමණක් photo preview එකක් 3 seconds පෙන්වා පසුව rollback වීම වැළැක්වීමට pending document snapshot එක UI state එකට apply නොකරයි.
+- Save function එක server write acknowledgement සහ server read-back තහවුරු කිරීමෙන් පසු පමණක් photo state/cache update කරයි.
+- Photo-only updates සඳහා Firestore Rules තුළ admin-only field validation එක string + size පරීක්ෂාවට සරල කර ඇත. Image data app එකෙන් JPEG ලෙස compress කරයි.
+
+2. Video lesson loading:
+- getDocsFromServer() භාවිතයට එහි නිවැරදි Firestore SDK import එක add කර ඇත.
+
+3. YouTube player:
+- controls=0 සහ අදාළ embed parameters එකතු කර ඇත.
+- YouTube iframe තුළ channel avatar/title, YouTube branding, end-screen related videos සියල්ලම 100% remove කළ හැකි බවට පොරොන්දු නොදේ.
+
+Validation:
+- app.js Node module syntax check
+- Firestore Rules structural/manual inspection
+- ZIP integrity check
+
+Live Firebase write, Rules deployment හෝ real-browser YouTube playback මෙම environment එකෙන් සිදු කර නොමැත.
