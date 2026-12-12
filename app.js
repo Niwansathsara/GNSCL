@@ -8,10 +8,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
-  setPersistence,
-  browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -103,11 +101,22 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   if (firebaseConfigured) {
     firebaseApp = initializeApp(firebaseConfig);
     auth = getAuth(firebaseApp);
-    db = getFirestore(firebaseApp);
-    // Keep sign-in available across the site's full-page detail routes.
-    setPersistence(auth, browserLocalPersistence).catch((error) => {
-      console.warn('Could not set local sign-in persistence:', error);
-    });
+    // Persist Firestore's local cache in IndexedDB across full-page navigation.
+    // The default memory cache was discarded on every route change, which made
+    // the same video collection download from the server again on each page.
+    try {
+      db = initializeFirestore(firebaseApp, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager()
+        })
+      });
+    } catch (cacheInitError) {
+      console.warn('Persistent Firestore cache is unavailable; using the default cache:', cacheInitError);
+      db = getFirestore(firebaseApp);
+    }
+    // Firebase Auth uses browser-local persistence by default. Do not copy the
+    // auth state between persistence stores on every page load.
+
   }
 
   const VIDEO_STORAGE = 'gns-class-library-local-v1';
@@ -292,6 +301,24 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         sessionStorage.removeItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
       }
     } catch (_) { /* Session storage may be unavailable in private browsing. */ }
+  }
+
+  function preloadSharedVideoCacheBeforeAuth() {
+    // Full-page navigation restarts this module. Show the last known lesson
+    // list immediately for a session that was signed in on this same tab.
+    // The live Auth observer remains authoritative and clears it on sign-out
+    // or account change.
+    try {
+      const cachedAuth = readCachedAuthUi();
+      const cachedUid = sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID) || '';
+      if (!cachedAuth || !cachedUid) return false;
+      const loaded = readSharedVideoCache(cachedUid);
+      if (loaded && sharedVideos.length) {
+        render();
+        return true;
+      }
+    } catch (_) { /* Cache is only a speed improvement. */ }
+    return false;
   }
 
   async function loadSharedVideos() {
@@ -639,6 +666,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
   function initializeAdminAccess() {
     applyAdminControls();
+
+    if (firebaseConfigured && auth) {
+      preloadSharedVideoCacheBeforeAuth();
+    }
 
     if (!firebaseConfigured || !auth) {
       authStateResolved = true;

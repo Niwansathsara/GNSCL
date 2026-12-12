@@ -1,0 +1,17 @@
+GNS Class Library — Faster Lesson Loading Fix
+
+Install:
+1. Extract this ZIP.
+2. Replace ONLY app.js in the root of the GNSCL repository.
+3. Commit the change and wait for the Cloudflare Pages deployment.
+4. Open the site and press Ctrl+F5 once.
+
+What changed:
+- Firestore now uses its persistent IndexedDB local cache across page reloads and routes.
+- The last known video list in the same signed-in tab is rendered before Firebase Auth finishes restoring the user.
+- The live Firebase listener remains authoritative and refreshes the cached list with current server data.
+- Firebase Auth's default browser-local persistence is left alone instead of being reset on every page load.
+
+No Firestore Rules, firebase-config.js, videos, playlists, photos, or page design need to be changed.
+
+Note: The first-ever load on a browser with no cached lessons still needs to contact Firebase. After the first successful load, later visits should render the stored cache immediately while Firebase refreshes it.
