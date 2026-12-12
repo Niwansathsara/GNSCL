@@ -1,19 +1,8 @@
-GNS CLASS LIBRARY — PLAYER OVERLAY VISUAL CLEANUP
+INSTALL — GNS Class Library Player Safe Fix
 
-මෙම ZIP එකේ app.js පමණයි. වෙනත් files වෙනස් කිරීමට අවශ්‍ය නැහැ.
+1. Extract this ZIP.
+2. Replace only app.js in the GNSCL repository root.
+3. Commit and wait for Cloudflare Pages deployment.
+4. Open the site and press Ctrl+F5.
 
-INSTALL
-1. ZIP එක Extract කරන්න.
-2. GitHub → Niwansathsara/GNSCL repository → root folder එකට යන්න.
-3. මෙම ZIP එකේ app.js එක upload කර පැරණි app.js එක Replace කරන්න.
-4. Commit changes කරන්න. Cloudflare deploy අවසන් වනතුරු ඉන්න.
-5. https://gnscl.pages.dev/watch විවෘත කර Ctrl + F5 කරන්න.
-
-මෙම update එක screenshot එකේ රවුම් කර තිබූ YouTube overlay කොටස් තුනක් වසා දමයි:
-- ඉහළ channel avatar/title strip
-- පහළ වම් link/share icon එක
-- පහළ දකුණු More videos සහ YouTube buttons
-
-සටහන: මේවා YouTube cross-origin iframe එක ඇතුළේ තිබෙන බැවින් YouTube විසින්ම ඉවත් කළ නොහැක. මෙම update එක iframe එක මත dark visual masks යොදා ඒ ස්ථාන වසා දමයි. එම නිසා video frame එකේ ඉහළ/පහළ කොන් කිහිපයක් වැසෙනවා. මැද play target එකට සහ video playback එකට බාධා නොකරන ලෙස සැකසී ඇත.
-
-මෙම package එක photo saving, Firestore Rules, navigation හෝ වෙනත් website features වෙනස් නොකරයි.
+Do not paste app.js into Firebase Rules. No Firestore Rules change is included or required by this player-only update.

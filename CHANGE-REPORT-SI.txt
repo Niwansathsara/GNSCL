@@ -1,5 +1,18 @@
-GNS CLASS LIBRARY — PLAYER OVERLAY UPDATE
+GNS Class Library — Player Safe Fix
 
-වෙනස් කළේ app.js තුළ player frame එකට visual masks එක් කිරීම පමණි.
-Photo save logic, Firestore Rules, playlists, login, routing, page design වෙනස් කර නැත.
-YouTube iframe එකේ channel/title සහ end-screen UI official player options මඟින් සම්පූර්ණයෙන් ඉවත් කළ නොහැකි නිසා screenshot එකේ රවුම් කළ ප්‍රදේශ visually covered කරයි.
+මෙම update එකේ අරමුණ player එකට කළු/වර්ණ mask දමා video එකේ කොටස් වසා දැමීම නවත්වීමයි.
+
+වෙනස්කම්:
+- කලින් එක් කළ top / bottom-left / bottom-right overlay masks සහ ඒවා inject කරන JavaScript ඉවත් කළා.
+- YouTube player එකේ සාමාන්‍ය playback controls නැවත සක්‍රිය කළා (play/pause, volume, fullscreen, keyboard controls).
+- rel=0 තබා තිබේ; එය related videos සම්පූර්ණයෙන් නවත්වන්නේ නැති අතර එකම channel එකේ videos පමණක් සීමා කරයි.
+
+වැදගත් YouTube සීමාව:
+Copy/share icon, channel avatar/title, YouTube logo සහ “More videos” overlay YouTube iframe එක ඇතුළත YouTube විසින් render කරයි. Website එකේ JavaScript එකෙන් ඒවා එකිනෙක තෝරා ඉවත් කිරීමේ supported player parameter එකක් නැහැ. Video area එක වහන්නේ නැතිව ඒවා සම්පූර්ණයෙන් ඉවත් කළ නොහැක. YouTube documentation අනුව channel title/avatar paused, pre-play සහ end states වල පෙන්විය හැක.
+
+Install:
+1. ZIP එකෙන් app.js පමණක් repository root එකේ app.js සමඟ replace කරන්න.
+2. Commit/deploy කරන්න.
+3. Browser එකේ Ctrl+F5 කරන්න.
+
+මෙම package එකේ Firebase Rules හෝ photo-save logic වෙනස් කර නැහැ.

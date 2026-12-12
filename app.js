@@ -1495,69 +1495,7 @@ const mainName = (() => {
     }
   }
 
-  function applyGnsYouTubeOverlayMasks() {
-    const frameWrap = els.videoFrame.closest('.player-frame-wrap');
-    if (!frameWrap) return;
-
-    // YouTube controls the UI inside its cross-origin iframe. These visual masks
-    // cover the specific overlay zones marked by the site owner without blocking
-    // the central play target or changing the rest of the video frame.
-    if (!document.getElementById('gns-youtube-overlay-mask-style')) {
-      const style = document.createElement('style');
-      style.id = 'gns-youtube-overlay-mask-style';
-      style.textContent = `
-        .player-frame-wrap.gns-youtube-clean-frame { isolation: isolate; }
-        .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask {
-          position: absolute;
-          z-index: 20;
-          display: block;
-          pointer-events: none;
-          user-select: none;
-          background: rgba(10, 15, 27, .985);
-        }
-        .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--top {
-          top: 0; left: 0; width: 70%; height: 16%;
-          border-bottom-right-radius: 10px;
-        }
-        .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--bottom-left {
-          left: 0; bottom: 0; width: 20%; height: 16%;
-          border-top-right-radius: 10px;
-        }
-        .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--bottom-right {
-          right: 0; bottom: 0; width: 40%; height: 17%;
-          border-top-left-radius: 10px;
-        }
-        @media (max-width: 560px) {
-          .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--top {
-            width: 78%; height: 18%;
-          }
-          .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--bottom-left {
-            width: 22%; height: 18%;
-          }
-          .player-frame-wrap.gns-youtube-clean-frame .gns-youtube-ui-mask--bottom-right {
-            width: 46%; height: 19%;
-          }
-        }
-      `;
-      document.head.appendChild(style);
-    }
-
-    frameWrap.classList.add('gns-youtube-clean-frame');
-    frameWrap.querySelectorAll('.gns-youtube-ui-mask').forEach((node) => node.remove());
-
-    [
-      'top',
-      'bottom-left',
-      'bottom-right',
-    ].forEach((position) => {
-      const mask = document.createElement('span');
-      mask.className = `gns-youtube-ui-mask gns-youtube-ui-mask--${position}`;
-      mask.setAttribute('aria-hidden', 'true');
-      frameWrap.appendChild(mask);
-    });
-  }
-
- function openPlayer(video) {
+  function openPlayer(video) {
   const videoId = getYoutubeId(video.url);
 
   if (!videoId) {
@@ -1588,13 +1526,8 @@ const mainName = (() => {
   // Privacy-enhanced embed. The iframe sandbox blocks popups and top-level
   // navigation where the embedded player/browser permits it; it does not hide
   // the underlying YouTube stream ID from a technically capable viewer.
-  // Hide YouTube's player control bar (including its built-in share/copy
-  // controls) where the embed supports it. YouTube still controls its own
-  // branding and end-screen recommendations inside the cross-origin iframe.
-  applyGnsYouTubeOverlayMasks();
-
   els.videoFrame.src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&controls=0&rel=0&playsinline=1&disablekb=1&fs=0&iv_load_policy=3`;
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&controls=1&rel=0&playsinline=1&disablekb=0&fs=1&iv_load_policy=3`;
 
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
