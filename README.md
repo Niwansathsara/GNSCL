@@ -71,3 +71,7 @@ The player now opens lessons inside the GNS Class Library page, removes the visi
 **This does not make a YouTube-hosted video private or make its source impossible to obtain.** The video remains hosted and streamed by YouTube; its embed identifier and network requests can still be inspected by a technically capable viewer, and YouTube branding/player actions may still appear inside the frame. Browser-only code cannot reliably prevent recording, screen capture, or extraction of a publicly embeddable video. To achieve genuinely site-controlled access, the original video files must be migrated from YouTube to private video hosting with authenticated/signed playback (for example, a properly configured private streaming service). This ZIP does not perform that migration or upload any video files.
 
 The Home / Library / Subjects / About navigation now switches views in the current document rather than reloading it. Firebase local persistence is explicitly enabled, and a session-only account-label cache prevents the account area from briefly reverting to “Login / Register” on auxiliary full-page routes. The cached label is visual only; Firestore access and Admin controls still depend on Firebase's verified live auth state.
+
+
+## Optional cover photos
+See `COVER-PHOTO-SETUP-SI.txt` for the optional video, Main Playlist and Playlist cover photo fields and the required Firestore Rules update.

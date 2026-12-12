@@ -20,7 +20,10 @@ service cloud.firestore {
           'description',
           'createdAt',
           'passwordSalt',
-          'passwordHash'
+          'passwordHash',
+          'videoCoverImage',
+          'mainPlaylistCoverImage',
+          'playlistCoverImage'
         ])
         && data.keys().hasAll([
           'id',
@@ -54,6 +57,24 @@ service cloud.firestore {
         && data.description is string
         && data.description.size() <= 180
         && data.createdAt is number
+        && (
+          !data.keys().hasAny(['videoCoverImage'])
+          || (data.videoCoverImage is string
+            && data.videoCoverImage.size() <= 140000
+            && data.videoCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        )
+        && (
+          !data.keys().hasAny(['mainPlaylistCoverImage'])
+          || (data.mainPlaylistCoverImage is string
+            && data.mainPlaylistCoverImage.size() <= 140000
+            && data.mainPlaylistCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        )
+        && (
+          !data.keys().hasAny(['playlistCoverImage'])
+          || (data.playlistCoverImage is string
+            && data.playlistCoverImage.size() <= 140000
+            && data.playlistCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        )
         && (
           !data.keys().hasAny(['passwordSalt', 'passwordHash'])
           || (

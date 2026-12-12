@@ -711,6 +711,15 @@ const mainPlaylist = (() => {
   const passwordHash = String(input.passwordHash || '').trim().toLowerCase();
   const hasValidPasswordLock = /^[a-f0-9]{32}$/.test(passwordSalt)
     && /^[a-f0-9]{64}$/.test(passwordHash);
+  // Photos are compressed to small JPEG data URLs before they reach Firestore.
+  const safeImage = (value) => {
+    const image = String(value || '').trim();
+    return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image) && image.length <= 140000
+      ? image : '';
+  };
+  const videoCoverImage = safeImage(input.videoCoverImage);
+  const mainPlaylistCoverImage = safeImage(input.mainPlaylistCoverImage);
+  const playlistCoverImage = safeImage(input.playlistCoverImage);
 
   if (!title || !isValidYouTubeUrl(url)) return null;
 
@@ -724,6 +733,9 @@ const mainPlaylist = (() => {
     url,
     description: String(input.description || '').trim().slice(0, 180),
     createdAt: Number(input.createdAt) || Date.now(),
+    ...(videoCoverImage ? { videoCoverImage } : {}),
+    ...(mainPlaylistCoverImage ? { mainPlaylistCoverImage } : {}),
+    ...(playlistCoverImage ? { playlistCoverImage } : {}),
     ...(hasValidPasswordLock ? { passwordSalt, passwordHash } : {})
   };
 }
@@ -801,7 +813,7 @@ const mainPlaylist = (() => {
 
   function getArt(subject) { return SUBJECT_ART[subject] || SUBJECT_ART.Other; }
 
-  function thumbnailMarkup(video, prioritize = false) {
+  function thumbnailMarkup(video, prioritize = false, sharedCover = '', preferSharedCover = false) {
     const videoId = getYoutubeId(video.url);
     const art = getArt(video.subject);
     const locked = hasVideoPasswordLock(video);
@@ -812,16 +824,24 @@ const mainPlaylist = (() => {
         <span class="video-password-lock-label">PASSWORD LOCKED</span>
       </span>
     ` : '';
+    const customCover = (preferSharedCover && sharedCover)
+      ? sharedCover
+      : (video.videoCoverImage || sharedCover || '');
+    const loading = prioritize ? 'eager' : 'lazy';
+    const priority = prioritize ? 'high' : 'low';
+    const artFallback = `<div class="thumb-subject-art ${art.cls} fallback-art${customCover || videoId ? ' hidden' : ''}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>`;
+    const youtubeFallback = videoId
+      ? `<img class="video-youtube-fallback${customCover ? ' hidden' : ''}${locked ? ' video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');const art=this.nextElementSibling;if(art)art.classList.remove('hidden')" />`
+      : '';
 
-    if (videoId) {
-      const loading = prioritize ? 'eager' : 'lazy';
-      const priority = prioritize ? 'high' : 'low';
-      return `<img class="${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" /><div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+    if (customCover) {
+      return `<img class="video-custom-cover${locked ? ' video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="${safeText(customCover)}" alt="" onerror="this.classList.add('hidden');const fallback=this.nextElementSibling;if(fallback)fallback.classList.remove('hidden')" />${youtubeFallback || artFallback}${lockOverlay}`;
     }
-    return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+    if (videoId) return `${youtubeFallback}${artFallback}${lockOverlay}`;
+    return `${artFallback}${lockOverlay}`;
   }
 
-  function renderVideoCard(video, index) {
+  function renderVideoCard(video, index, playlistCover = '') {
     const teacher = video.teacher || 'Class resource';
     const teacherInitial = teacher.trim().charAt(0).toUpperCase() || 'G';
     const isSaved = saved.has(video.id);
@@ -832,7 +852,7 @@ const mainPlaylist = (() => {
     const localDelete = isAdmin ? `<button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
-        ${thumbnailMarkup(video, index < 2)}
+        ${thumbnailMarkup(video, index < 2, playlistCover)}
         <span class="thumb-overlay"><span class="thumb-play">▶</span></span>
         <span class="video-top-badges"><span class="category-badge">${safeText(subject.toUpperCase())}</span><button class="bookmark-button ${isSaved ? 'saved' : ''}" data-save="${safeText(video.id)}" type="button" aria-label="${isSaved ? 'Remove saved video' : 'Save video'}" aria-pressed="${isSaved}">${isSaved ? '♥' : '♡'}</button></span>
         ${sourceBadge}
@@ -1016,6 +1036,7 @@ const mainName = (() => {
       : main.name;
 
     const newest = main.items[0];
+    const mainCover = main.items.find((item) => item.mainPlaylistCoverImage)?.mainPlaylistCoverImage || '';
 
     return `
       <article class="playlist-catalog-card">
@@ -1025,7 +1046,7 @@ const mainName = (() => {
           type="button"
           aria-label="Open ${safeText(title)}"
         >
-          ${newest ? thumbnailMarkup(newest, index < 2) : ''}
+          ${newest ? thumbnailMarkup(newest, index < 2, mainCover, true) : ''}
           <span class="playlist-catalog-preview-overlay">View playlists ↗</span>
         </button>
 
@@ -1052,6 +1073,7 @@ const mainName = (() => {
   const lessonCards = activeCategory
     ? activeCategory.lessons.map((lesson, index) => {
         const newest = lesson.items[0];
+        const playlistCover = lesson.items.find((item) => item.playlistCoverImage)?.playlistCoverImage || '';
 
         return `
           <article class="playlist-catalog-card">
@@ -1061,7 +1083,7 @@ const mainName = (() => {
               type="button"
               aria-label="Open ${safeText(lesson.name)}"
             >
-              ${newest ? thumbnailMarkup(newest, index < 2) : ''}
+              ${newest ? thumbnailMarkup(newest, index < 2, playlistCover, true) : ''}
               <span class="playlist-catalog-preview-overlay">View videos ↗</span>
             </button>
 
@@ -1125,7 +1147,7 @@ const mainName = (() => {
         <span class="playlist-route-count">${activeLesson.items.length} videos</span>
       </header>
       <div class="playlist-view-grid">
-        ${activeLesson.items.map((video, index) => renderVideoCard(video, index)).join('')}
+        ${activeLesson.items.map((video, index) => renderVideoCard(video, index, activeLesson.items.find((item) => item.playlistCoverImage)?.playlistCoverImage || '')).join('')}
       </div>
     </section>
   ` : '';
@@ -1471,6 +1493,92 @@ const mainName = (() => {
     render();
   }
 
+  async function compressCoverImage(file) {
+    if (!file || !file.size) return '';
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type || '')) {
+      throw new Error('Please choose a JPG, PNG or WEBP image.');
+    }
+    if (file.size > 10 * 1024 * 1024) throw new Error('Each cover photo must be smaller than 10 MB.');
+
+    const imageUrl = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = imageUrl;
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error('Could not open the selected image.'));
+      });
+      let scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+      for (let attempt = 0; attempt < 7; attempt++) {
+        const width = Math.max(1, Math.round(image.naturalWidth * scale));
+        const height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Your browser could not process this image.');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, 0, 0, width, height);
+        for (const quality of [0.82, 0.74, 0.66, 0.58]) {
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+          if (blob && blob.size <= 98000) {
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error('Could not prepare the selected image.'));
+              reader.readAsDataURL(blob);
+            });
+            if (dataUrl.length <= 140000) return dataUrl;
+          }
+        }
+        scale *= 0.82;
+      }
+      throw new Error('This image could not be compressed enough. Please choose a smaller photo.');
+    } finally {
+      URL.revokeObjectURL(imageUrl);
+    }
+  }
+
+  function setupCoverImagePreviews() {
+    const pairs = [
+      ['videoCoverFile', 'videoCoverPreview'],
+      ['mainPlaylistCoverFile', 'mainPlaylistCoverPreview'],
+      ['playlistCoverFile', 'playlistCoverPreview']
+    ];
+    pairs.forEach(([inputId, previewId]) => {
+      const input = document.getElementById(inputId);
+      const preview = document.getElementById(previewId);
+      if (!input || !preview) return;
+      input.addEventListener('change', () => {
+        preview.replaceChildren();
+        const file = input.files?.[0];
+        if (!file) { preview.classList.add('hidden'); return; }
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type || '')) {
+          input.value = '';
+          preview.classList.add('hidden');
+          notify('Please choose a JPG, PNG or WEBP image.');
+          return;
+        }
+        const image = document.createElement('img');
+        image.alt = 'Selected cover photo preview';
+        const objectUrl = URL.createObjectURL(file);
+        image.src = objectUrl;
+        image.onload = () => URL.revokeObjectURL(objectUrl);
+        preview.appendChild(image);
+        preview.classList.remove('hidden');
+      });
+    });
+  }
+
+  function clearCoverImagePreviews() {
+    ['videoCoverPreview', 'mainPlaylistCoverPreview', 'playlistCoverPreview'].forEach((id) => {
+      const preview = document.getElementById(id);
+      if (preview) { preview.replaceChildren(); preview.classList.add('hidden'); }
+    });
+  }
+
   async function addVideo(event) {
     event.preventDefault();
     if (!isAdmin || !db) { notify('Only the authorised site owner can publish videos.'); return; }
@@ -1507,9 +1615,25 @@ const mainName = (() => {
       }
     }
 
+    let videoCoverImage = '';
+    let mainPlaylistCoverImage = '';
+    let playlistCoverImage = '';
+    try {
+      videoCoverImage = await compressCoverImage(form.get('videoCoverFile'));
+      mainPlaylistCoverImage = await compressCoverImage(form.get('mainPlaylistCoverFile'));
+      playlistCoverImage = await compressCoverImage(form.get('playlistCoverFile'));
+    } catch (error) {
+      els.formError.textContent = error.message || 'Could not process the selected cover photo.';
+      els.formError.classList.remove('hidden');
+      return;
+    }
+
     const videoData = {
       id: makeId(), title: form.get('title'), subject: form.get('subject'), mainPlaylist: form.get('mainPlaylist'), playlist: form.get('playlist'), teacher: form.get('teacher'),
-      url, description: form.get('description'), createdAt: Date.now()
+      url, description: form.get('description'), createdAt: Date.now(),
+      ...(videoCoverImage ? { videoCoverImage } : {}),
+      ...(mainPlaylistCoverImage ? { mainPlaylistCoverImage } : {}),
+      ...(playlistCoverImage ? { playlistCoverImage } : {})
     };
     // Add password metadata only when the owner chose to lock this video.
     if (wantsPasswordLock) {
@@ -1526,6 +1650,7 @@ const mainName = (() => {
       els.search.value = '';
       els.sort.value = 'newest';
       els.addForm.reset();
+      clearCoverImagePreviews();
       els.addModal.classList.add('hidden');
       notify('Video published to the shared library.');
       goToRoute('library', { subject: next.subject });
@@ -1862,6 +1987,7 @@ const mainName = (() => {
   document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', () => closeModal(els.addModal)));
   document.querySelector('[data-close-player]').addEventListener('click', closePlayer);
   els.addForm.addEventListener('submit', addVideo);
+  setupCoverImagePreviews();
   els.videoPasswordForm.addEventListener('submit', unlockVideo);
   document.getElementById('closeVideoPasswordModal').addEventListener('click', () => closeVideoPasswordModal());
   document.getElementById('cancelVideoPassword').addEventListener('click', () => closeVideoPasswordModal());

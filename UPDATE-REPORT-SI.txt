@@ -1,0 +1,35 @@
+GNS CLASS LIBRARY — COVER PHOTO & EXPLORE BUTTON UPDATE
+
+මෙම update එකට ඉල්ලූ වෙනස්කම් පමණක් එක් කර ඇත.
+
+1. Video cover photo
+   - Add a video form එකේ එක් video එකකටම වෙනම photo එකක් තෝරාගත හැක.
+   - Photo එකක් නොදුන්නොත් පැරණි YouTube thumbnail එකම පෙන්වයි.
+   - එක් video එකකට තමන්ගේ cover photo එකක් තිබේ නම් එය අදාළ video එකේ thumbnail එකට යොදාගනී.
+
+2. Main Playlist photo
+   - Main Playlist එකට වෙනම photo එකක් තෝරාගත හැක.
+   - එම Main Playlist card එකේ photo එක ලෙස එය පෙන්වයි.
+   - එම group එකේ පසුව upload කරන videos වලින් photo එකක් අලුතින් ලබා නොදුන්නත් කලින් save කරපු Main Playlist photo එක පෙන්වයි.
+
+3. Playlist photo
+   - Playlist එකකට වෙනම shared photo එකක් තෝරාගත හැක.
+   - එම Playlist card එකේ සහ එහි videos වල shared/default thumbnail එක ලෙස පෙන්වයි.
+   - එක් video එකකටම වෙනම cover එකක් ලබා දී ඇත්නම් එම video cover එක shared Playlist photo එකට වඩා ප්‍රමුඛ වේ.
+
+4. Explore the library
+   - Explore the library button එක දැන් Main Playlist page එකට යයි.
+   - සාමාන්‍ය top navigation Library link එක වෙනස් කර නැත.
+
+5. Player link / copy control
+   - Website player footer එක තුළ copy/share control තිබේ නම් එය සඟවන CSS එක එකතු කර ඇත.
+   - මෙම project source එකේ player footer එකට යටින් වෙනම copy-link button එකක් තිබුණේ නැත. YouTube iframe එකේ ඇතුළත controls (YouTube විසින්ම පෙන්වන Share/Copy control ඇතුළුව) වෙබ් අඩවියේ CSS මඟින් පාලනය කළ නොහැක.
+
+6. Photo storage
+   - JPG, PNG, WEBP input photos browser එකේ JPEG ලෙස compress කර Firestore video document එකට optional fields ලෙස save කරයි.
+   - එක් photo එකක් 10 MB ට අඩු විය යුතු අතර upload කිරීමට පෙර එය අඩු ප්‍රමාණයකට compress වේ.
+   - පැරණි video documents වෙනස් කර නැත. ඒවාට YouTube thumbnails දිගටම පෙන්වයි.
+
+IMPORTANT FIRESTORE STEP
+
+Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක paste කර Publish කළ යුතුය. එසේ නොකළහොත් අලුත් photo fields සමඟ video publish කිරීම Firestore විසින් ප්‍රතික්ෂේප කළ හැක.

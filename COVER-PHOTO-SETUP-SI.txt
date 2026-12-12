@@ -1,0 +1,23 @@
+GNS CLASS LIBRARY — COVER PHOTO UPDATE
+
+මෙම update එකෙන් Add a video form එකට optional photo fields 3ක් එකතු කර ඇත:
+1. Video cover photo — එම video එකට පමණක්.
+2. Main Playlist photo — එම Main Playlist card එකට.
+3. Playlist photo — එම Playlist card එකට සහ එහි videos සඳහා shared/default photo එකක්.
+
+Photo එකක් තෝරා නොදුන්නොත් දැනට තිබෙන YouTube thumbnail එක දිගටම පෙන්වයි. එක් එක් video එකට වෙනම cover එකක් තිබේ නම් එය shared Playlist photo එකට වඩා ප්‍රමුඛ වේ.
+
+IMPORTANT — FIRESTORE RULES PUBLISH කරන්න
+
+1. ZIP එක Extract කරන්න.
+2. GitHub repository Niwansathsara/GNSCL එකේ root folder එකට ZIP එකේ website files replace/upload කර Commit කරන්න.
+3. Firebase Console → Firestore Database → Rules වෙත යන්න.
+4. මෙම ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක copy කර Rules editor එකට paste කරන්න.
+5. Publish ඔබන්න.
+6. Website එක Ctrl + F5 කර admin account එකෙන් sign in වී test කරන්න.
+
+Photos JPEG ලෙස compress කර Firestore video document එකේ optional fields ලෙස save වේ. එක් photo එකකට උපරිම ප්‍රමාණය සීමා කර ඇත. පැරණි video documents සඳහා මේ fields අවශ්‍ය නැත; පැරණි videos වල YouTube thumbnails දිගටම පෙන්වයි.
+
+PLAYER COPY LINK ICON
+
+මෙම ZIP එකේ website එකෙන් player එකට යටින් එකතු කළ copy-link button එකක් සොයාගත නොහැකි විය. YouTube player එකේ ඇතුළත පෙන්වන Share/Copy control එක iframe එකේ cross-origin UI එකක් බැවින් website CSS/JavaScript මඟින් වෙනම ඉවත් කළ නොහැක. YouTube player controls සියල්ල off කිරීමෙන් playback controls ද අහිමි වන නිසා ඒ වෙනස මෙම update එකට ඇතුළත් කර නැත.
