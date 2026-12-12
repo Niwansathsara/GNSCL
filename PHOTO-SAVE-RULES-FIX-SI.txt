@@ -1,0 +1,25 @@
+GNS CLASS LIBRARY — PHOTO SAVE FIX
+
+හේතුව
+පැරණි Firestore video documents වලට cover photo එකක් පමණක් update කිරීමේදී කලින් Rules validation එක සම්පූර්ණ video document schema එකට ගැළපීම අනිවාර්ය කළා. පැරණි record එකක වෙනත් legacy field එකක් තිබුණොත් photo-only update එක reject විය හැකියි. එවිට photo එක මොහොතකට පෙන්වා පසුව පැරණි තත්ත්වයට හැරෙන්න පුළුවන්.
+
+මෙම update එකෙන්
+1. Video එකක cover photo එක පමණක් වෙනස් කිරීමට වෙනම secure Firestore Rules condition එකක් එක් කළා.
+2. එම condition එකෙන් video title, URL, subject, playlist හෝ password fields වෙනස් කිරීමට අවසර දෙන්නේ නැහැ.
+3. New video create කිරීමේ පරණ validation එක තබා ඇත.
+4. Permission denied / expired login / network errors වෙන වෙනම පෙන්වයි.
+5. දැනට තිබෙන video records හෝ photos මකා දමන්නේ නැහැ.
+
+අත්‍යවශ්‍ය Firebase පියවර — GitHub upload එකෙන් Rules publish වෙන්නේ නැහැ
+1. ZIP එක Extract කර website files GitHub Niwansathsara/GNSCL root එකට Replace කර Commit කරන්න.
+2. Firebase Console විවෘත කරන්න: https://console.firebase.google.com/project/gnscl-1291a/firestore/rules
+3. ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක Rules editor එකට paste කරන්න.
+4. Publish ඔබන්න.
+5. Website එකේ Ctrl + F5 කර Admin account එකෙන් නැවත sign in කරන්න.
+6. මුලින් එක video එකක Change photo කර බලන්න.
+
+පරීක්ෂා කිරීම
+Photo save වුණා නම් page refresh කළත් photo එක දිගටම පෙන්විය යුතුයි. නැවත permission-denied ආවොත් Firebase Console එකේ Rules publish වී ඇත්ද සහ Admin email එක niwansathsara76@gmail.com ද යන්න පරීක්ෂා කරන්න. App එක දැන් error code එකත් user-friendly විස්තරයත් පෙන්වයි.
+
+සටහන
+මේ ZIP එකෙන් code පැත්ත නිවැරදි කර ඇත. Firebase Console හි Rules ඔබ වෙනුවෙන් publish කිරීමට මෙතැනින් access නැති නිසා එම Publish පියවර ඔබ කළ යුතුයි.

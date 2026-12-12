@@ -1609,6 +1609,24 @@ const mainName = (() => {
     );
   }
 
+  function describePhotoSaveError(error) {
+    const code = String(error?.code || '').toLowerCase();
+    if (code.includes('permission-denied')) {
+      return 'Firebase rejected the photo update (permission-denied). Publish the updated firestore.rules file in Firebase Console → Firestore Database → Rules, then try again.';
+    }
+    if (code.includes('unauthenticated')) {
+      return 'Your admin session has expired. Sign out, sign in again with the authorised admin account, and retry.';
+    }
+    if (code.includes('unavailable') || code.includes('network-request-failed')) {
+      return 'Firebase could not reach the server. Check your internet connection and try again.';
+    }
+    if (code.includes('invalid-argument')) {
+      return 'Firebase rejected the photo data. Choose a JPG, PNG or WEBP image and try again.';
+    }
+    const detail = error?.message ? ` ${error.message}` : '';
+    return `Photo save failed${code ? ` (${code})` : ''}.${detail}`;
+  }
+
   async function saveExistingCoverPhoto(target, file) {
     if (!isAdmin || !db || !currentUser) {
       notify('Please sign in with the authorised site owner account first.');
@@ -1663,7 +1681,7 @@ const mainName = (() => {
       notify(`${label} photo saved and verified for ${affectedVideos.length} existing video${affectedVideos.length === 1 ? '' : 's'}.`);
     } catch (error) {
       console.error('Existing cover photo update failed:', error);
-      notify(error.message || 'Could not update the photo. Check Firestore Rules and admin sign-in.');
+      notify(describePhotoSaveError(error));
     }
   }
 
@@ -1773,7 +1791,9 @@ const mainName = (() => {
       goToRoute('library', { subject: next.subject });
     } catch (error) {
       console.error('Publishing failed:', error);
-      els.formError.textContent = 'Could not publish the video. Check Firestore rules, admin email and sign-in setup.';
+      els.formError.textContent = error?.code === 'permission-denied'
+        ? 'Firebase rejected this video/photo. Publish the updated firestore.rules file in Firebase Console → Firestore Database → Rules, then try again.'
+        : (error?.message || 'Could not publish the video. Check the Firebase connection and admin sign-in.');
       els.formError.classList.remove('hidden');
     }
   }

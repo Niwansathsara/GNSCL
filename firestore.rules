@@ -8,6 +8,30 @@ service cloud.firestore {
         && request.auth.token.email == 'niwansathsara76@gmail.com';
     }
 
+    // Cover-photo-only updates are intentionally validated separately from the
+    // full video schema. This lets older video documents receive new cover
+    // fields without requiring unrelated legacy fields to match today's schema.
+    function validCoverFields(data) {
+      return (
+          !data.keys().hasAny(['videoCoverImage'])
+          || (data.videoCoverImage is string
+            && data.videoCoverImage.size() <= 140000
+            && data.videoCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        )
+        && (
+          !data.keys().hasAny(['mainPlaylistCoverImage'])
+          || (data.mainPlaylistCoverImage is string
+            && data.mainPlaylistCoverImage.size() <= 140000
+            && data.mainPlaylistCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        )
+        && (
+          !data.keys().hasAny(['playlistCoverImage'])
+          || (data.playlistCoverImage is string
+            && data.playlistCoverImage.size() <= 140000
+            && data.playlistCoverImage.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        );
+    }
+
     function validVideo(data, videoId) {
       return data.keys().hasOnly([
           'id',
@@ -91,8 +115,23 @@ service cloud.firestore {
       // Library metadata is available only after Firebase Authentication.
       allow read: if request.auth != null;
 
-      allow create, update: if isSiteAdmin()
+      allow create: if isSiteAdmin()
         && validVideo(request.resource.data, videoId);
+
+      // Cover-only edits may update older records, but cannot change title, URL,
+      // playlist, subject, password data, or any other video metadata.
+      allow update: if isSiteAdmin() && (
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'videoCoverImage',
+            'mainPlaylistCoverImage',
+            'playlistCoverImage'
+          ])
+          && request.resource.data.diff(resource.data).affectedKeys().size() > 0
+          && validCoverFields(request.resource.data)
+        )
+        || validVideo(request.resource.data, videoId)
+      );
 
       allow delete: if isSiteAdmin();
     }
