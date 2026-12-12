@@ -1,0 +1,29 @@
+GNS CLASS LIBRARY — PHOTO SAVE / 3-SECOND ROLLBACK FIX
+
+හඳුනාගත් තත්ත්වය
+Firestore browser SDK එක server එක write එක පිළිගැනීමට පෙර optimistic (pending-write) snapshot එකක් යවයි. Server එක Rules / login / request validation හේතුවෙන් write එක ප්‍රතික්ෂේප කළොත් එම snapshot එක rollback වී photo එක තත්පර කිහිපයකින් අතුරුදහන් විය හැකියි.
+
+මෙම update එකේ වෙනස්කම්
+1. videos collection එකේ hasPendingWrites=true snapshot UI එකට හෝ session cache එකට යොදන්නේ නැහැ. Firebase server එක write එක acknowledge කළ පසුව පමණක් වෙනස්කම් පෙන්වයි.
+2. Photo save කිරීමට පෙර Admin ID token එක force refresh කරයි.
+3. Group photo writes වල batch.update() භාවිත කරයි. නොපවතින video document එකක් partial document එකක් ලෙස නිර්මාණය වීමට ඉඩ නොදේ.
+4. Main Playlist / Playlist එකක සියලු අදාළ video documents save කර අවසන් වූ පසු ඒ සියල්ල server එකෙන් නැවත කියවා තහවුරු කරයි.
+5. Save එක reject වුණොත් තත්පර 15ක් පෙන්වන පැහැදිලි error message එකක් පෙන්වයි; pending photo එකක් saved ලෙස පෙන්වන්නේ නැහැ.
+6. Add Video photo save එකේ optimistic snapshot rollback පෙන්වීමත් නවත්වයි.
+
+INSTALL
+1. ZIP එක Extract කරන්න.
+2. සියලු website files GitHub Niwansathsara/GNSCL repository root එකට Replace කර Commit කරන්න.
+3. Firebase Console → Firestore Database → Rules වෙත යන්න.
+4. මේ ZIP එකේ firestore.rules file එක සම්පූර්ණයෙන් paste කර Publish කරන්න. GitHub එකට rules file එක upload කිරීමෙන් Firebase Rules publish වෙන්නේ නැහැ.
+5. https://gnscl.pages.dev/ විවෘත කර Ctrl + F5 කරන්න.
+6. Admin account එකෙන් නැවත sign in වී මුලින් එක Video එකක Change photo පරීක්ෂා කරන්න.
+
+ERROR එකක් පෙන්වුවහොත්
+- permission-denied: Firebase Console හි මේ ZIP එකේ firestore.rules Publish කර නැත, නැත්නම් signed-in email එක niwansathsara76@gmail.com නොවේ.
+- unauthenticated: Admin session එකෙන් sign out වී නැවත sign in වන්න.
+- unavailable / network: internet හෝ Firebase connectivity පරීක්ෂා කරන්න.
+- resource-exhausted: image / request size සීමාව ඉක්මවා තිබිය හැකියි; කුඩා photo එකක් භාවිත කරන්න.
+
+සීමාව
+මෙම code update එක Firestore deployment එකට ස්වයංක්‍රීයව access නොකරයි. Firebase Console Rules Publish කිරීම සහ සැබෑ project එකේ save test එක අවශ්‍යයි. මේ ZIP එක තුළ JavaScript syntax සහ archive integrity පරීක්ෂා කර ඇත; live Firebase write එක මෙතැනින් තහවුරු කළ නොහැක.

@@ -354,6 +354,12 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     if (hadSessionCache) render();
 
     firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
+      // Firestore emits latency-compensated snapshots before the server accepts a write.
+      // If a photo update is rejected, that optimistic image disappears a few seconds later.
+      // Never render or cache snapshots while any video write is still pending; wait for
+      // the acknowledged server snapshot so rejected cover photos are never shown as saved.
+      if (snapshot.metadata?.hasPendingWrites) return;
+
       // A brand-new page can receive an empty in-memory cache snapshot before
       // Firestore reaches the server. Keep the tab's warm catalogue until the
       // authoritative server snapshot arrives, avoiding a false empty/404 flash.
@@ -1474,11 +1480,11 @@ const mainName = (() => {
     if (pageRoute === 'watch') returnToSaved('watch', 'library');
   }
 
-  function notify(message) {
+  function notify(message, duration = 3000) {
     els.toastText.textContent = message;
     els.toast.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3000);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), duration);
   }
 
   function exportLibrary() {
@@ -1612,7 +1618,7 @@ const mainName = (() => {
   function describePhotoSaveError(error) {
     const code = String(error?.code || '').toLowerCase();
     if (code.includes('permission-denied')) {
-      return 'Firebase rejected the photo update (permission-denied). Publish the updated firestore.rules file in Firebase Console → Firestore Database → Rules, then try again.';
+      return 'Firebase denied the photo save (permission-denied). The Firestore Rules currently published in project gnscl-1291a do not allow this photo-only update. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then retry.';
     }
     if (code.includes('unauthenticated')) {
       return 'Your admin session has expired. Sign out, sign in again with the authorised admin account, and retry.';
@@ -1629,43 +1635,58 @@ const mainName = (() => {
 
   async function saveExistingCoverPhoto(target, file) {
     if (!isAdmin || !db || !currentUser) {
-      notify('Please sign in with the authorised site owner account first.');
+      notify('Please sign in with the authorised site owner account first.', 12000);
       return;
     }
-    let imageData = '';
+    if (!hasConfirmedVideoSource || videoSourceLoadError) {
+      notify('The library has not finished syncing with Firebase yet. Refresh the page and try again.', 12000);
+      return;
+    }
+
     try {
-      imageData = await compressCoverImage(file);
+      // Refresh the Firebase ID token so the write uses the latest verified admin claims.
+      await currentUser.getIdToken(true);
+
+      const imageData = await compressCoverImage(file);
       if (!imageData) return;
       const affectedVideos = videosForCoverTarget(target);
       if (!affectedVideos.length) {
-        notify('Could not find the selected video or playlist in the shared library. Refresh and try again.');
+        notify('Could not find the selected video or playlist in the shared library. Refresh and try again.', 12000);
         return;
       }
+
       const field = target.kind === 'video'
         ? 'videoCoverImage'
         : target.kind === 'main'
           ? 'mainPlaylistCoverImage'
           : 'playlistCoverImage';
 
-      // Keep each request well below Firestore's 10 MiB request limit because
-      // the same compressed image is written to every video in the selected group.
-      for (let offset = 0; offset < affectedVideos.length; offset += 40) {
+      // Use update() rather than merge-set: a missing document must fail instead of
+      // accidentally becoming a partial record. Keep batches small and wait for each
+      // server acknowledgement before proceeding to the next group.
+      const batchSize = 20;
+      for (let offset = 0; offset < affectedVideos.length; offset += batchSize) {
         const batch = writeBatch(db);
-        affectedVideos.slice(offset, offset + 40).forEach((video) => {
-          batch.set(doc(db, 'videos', video.id), { [field]: imageData }, { merge: true });
+        affectedVideos.slice(offset, offset + batchSize).forEach((video) => {
+          batch.update(doc(db, 'videos', video.id), { [field]: imageData });
         });
         await batch.commit();
       }
 
-      // Confirm the saved field from the server (not a local cache) before telling
-      // the owner the photo is safely stored.
-      const verifySnapshot = await getDocFromServer(doc(db, 'videos', affectedVideos[0].id));
-      if (!verifySnapshot.exists() || verifySnapshot.data()?.[field] !== imageData) {
-        throw new Error('The photo could not be confirmed on the server. Please try again.');
+      // Verify every affected document directly from the server, not just the first
+      // document in a Main Playlist / Playlist group.
+      for (let offset = 0; offset < affectedVideos.length; offset += batchSize) {
+        const group = affectedVideos.slice(offset, offset + batchSize);
+        const snapshots = await Promise.all(group.map((video) => getDocFromServer(doc(db, 'videos', video.id))));
+        const allConfirmed = snapshots.every((snapshot) =>
+          snapshot.exists() && snapshot.data()?.[field] === imageData
+        );
+        if (!allConfirmed) {
+          throw new Error('Firebase did not confirm the photo on every selected video. No success was reported.');
+        }
       }
 
-      // Update the in-memory catalogue and warm session cache immediately. This
-      // prevents navigation to another page from reopening an older cover snapshot.
+      // Update local state only after every server write and server read-back succeeds.
       const affectedIds = new Set(affectedVideos.map((video) => video.id));
       sharedVideos = sharedVideos.map((video) => affectedIds.has(video.id)
         ? { ...video, [field]: imageData }
@@ -1674,14 +1695,14 @@ const mainName = (() => {
       render();
 
       const label = target.kind === 'video'
-        ? 'video'
+        ? 'Video'
         : target.kind === 'main'
           ? 'Main Playlist'
           : 'Playlist';
-      notify(`${label} photo saved and verified for ${affectedVideos.length} existing video${affectedVideos.length === 1 ? '' : 's'}.`);
+      notify(`${label} photo saved and confirmed on Firebase.`, 6000);
     } catch (error) {
       console.error('Existing cover photo update failed:', error);
-      notify(describePhotoSaveError(error));
+      notify(describePhotoSaveError(error), 15000);
     }
   }
 
@@ -1792,7 +1813,7 @@ const mainName = (() => {
     } catch (error) {
       console.error('Publishing failed:', error);
       els.formError.textContent = error?.code === 'permission-denied'
-        ? 'Firebase rejected this video/photo. Publish the updated firestore.rules file in Firebase Console → Firestore Database → Rules, then try again.'
+        ? 'Firebase denied the video/photo save. Publish the ZIP's firestore.rules in Firebase Console → Firestore Database → Rules, then try again.'
         : (error?.message || 'Could not publish the video. Check the Firebase connection and admin sign-in.');
       els.formError.classList.remove('hidden');
     }
