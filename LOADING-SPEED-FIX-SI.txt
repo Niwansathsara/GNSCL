@@ -1,17 +1,19 @@
-GNS Class Library — Faster Lesson Loading Fix
+GNS CLASS LIBRARY — FIRST LOGIN SPEED FIX
 
-Install:
-1. Extract this ZIP.
-2. Replace ONLY app.js in the root of the GNSCL repository.
-3. Commit the change and wait for the Cloudflare Pages deployment.
-4. Open the site and press Ctrl+F5 once.
+මෙම package එකේ app.js පමණක් ඇත.
 
-What changed:
-- Firestore now uses its persistent IndexedDB local cache across page reloads and routes.
-- The last known video list in the same signed-in tab is rendered before Firebase Auth finishes restoring the user.
-- The live Firebase listener remains authoritative and refreshes the cached list with current server data.
-- Firebase Auth's default browser-local persistence is left alone instead of being reset on every page load.
+වෙනස් කළේ:
+1. videos collection එකට onSnapshot listener එකක් තිබියදී ඒ collection එකටම වෙනම getDocsFromServer() request එකක් දුවන duplicate initial download එක ඉවත් කළා. onSnapshot එකම initial server snapshot සහ live updates ලබාදේ.
+2. First login අවස්ථාවේ videos query එකට ප්‍රමුඛතාව ලබාදීමට member-count / presence bookkeeping කාර්යයන් කෙටි කාලයකට ප්‍රමාද කළා.
+3. libraryUsers සහ sitePresence writes දෙක එකිනෙකට පසුපස නොව parallel ලෙස කරනවා.
 
-No Firestore Rules, firebase-config.js, videos, playlists, photos, or page design need to be changed.
+INSTALL:
+1. ZIP එක Extract කරන්න.
+2. GitHub repository root එකේ app.js පමණක් Replace කරන්න.
+3. Commit changes කරන්න.
+4. Cloudflare deployment අවසන් වූ පසු Ctrl+F5 කරන්න.
 
-Note: The first-ever load on a browser with no cached lessons still needs to contact Firebase. After the first successful load, later visits should render the stored cache immediately while Firebase refreshes it.
+firebase-config.js, firestore.rules, HTML, CSS වෙනස් කරන්න එපා.
+
+NOTE:
+පළමු වරට භාවිතා කරන browser එකකට Firestore වෙතින් lessons මුල් වරට ලබාගැනීමට network request එකක් තවමත් අවශ්‍යයි. මෙම fix එක duplicate collection download එක ඉවත් කර, login අවස්ථාවේ අනවශ්‍ය database වැඩ අඩු කරයි. මෙය live Firebase project එකකින් end-to-end පරීක්ෂා කර නැත.

@@ -9,7 +9,7 @@ import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -449,19 +449,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       }
     );
 
-    // A separate server-only fetch makes initial loading independent of a
-    // metadata-only listener event. It also gives a concrete error when the
-    // signed-in browser cannot read the videos collection from this Firebase project.
-    getDocsFromServer(videosCollection)
-      .then((snapshot) => applyFirestoreVideoSnapshot(snapshot, cacheUserId))
-      .catch((error) => {
-        console.error('Firestore server read failed:', error);
-        if (!currentUser || currentUser.uid !== cacheUserId || hasConfirmedVideoSource) return;
-        hasResolvedVideoSource = true;
-        videoSourceLoadError = true;
-        render();
-        notify(`Could not read lessons from Firebase (${error?.code || 'Firestore error'}). Check the signed-in account, Firebase project and Firestore Rules.`, 15000);
-      });
+    // Do not issue a second getDocsFromServer() for the same collection here.
+    // onSnapshot() already performs the initial server fetch and continues
+    // listening for changes. The previous extra request duplicated the full
+    // first-login download and competed with the listener for the same data.
   }
 
   function stopFirestoreListener() {
@@ -583,18 +574,21 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     registeredAccountsCount = null;
     updateMemberStats();
 
-    try {
-      // Store only the Firebase UID as the document ID and a timestamp. No email is copied into Firestore.
-      // A user can write only their own UID document; only Admin can list/read the collection.
-      // Merge avoids adding duplicate records and the collection size counts unique accounts.
-      await setDoc(doc(db, 'libraryUsers', user.uid), {
+    // These two bookkeeping writes are independent. Run them together rather
+    // than making the presence heartbeat wait for the registered-user write.
+    // They are deliberately started after the lesson listener so first-login
+    // lesson loading gets priority over non-essential counters.
+    const bookkeeping = await Promise.allSettled([
+      setDoc(doc(db, 'libraryUsers', user.uid), {
         createdAt: serverTimestamp()
-      }, { merge: true });
-      await writePresenceHeartbeat(user.uid);
-    } catch (error) {
-      console.error('Could not initialise member counters:', error);
+      }, { merge: true }),
+      writePresenceHeartbeat(user.uid)
+    ]);
+    const failedBookkeeping = bookkeeping.filter((result) => result.status === 'rejected');
+    if (failedBookkeeping.length) {
+      failedBookkeeping.forEach((result) => console.warn('A member counter write failed:', result.reason));
       if (isAdmin) {
-        els.memberStatsNoteText.textContent = 'Member counts could not load. Check Firestore Rules and try again.';
+        els.memberStatsNoteText.textContent = 'Some member counts could not load. Check Firestore Rules.';
       }
     }
 
@@ -715,8 +709,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       applyAdminControls();
 
       if (currentUser) {
+        // Start the lessons listener immediately. Delay non-essential account
+        // counters slightly so the first videos query is not competing with
+        // profile/presence writes during a brand-new sign-in.
+        const signedInUid = currentUser.uid;
         startFirestoreListener();
-        startMemberStats(currentUser);
+        window.setTimeout(() => {
+          if (currentUser && currentUser.uid === signedInUid) {
+            startMemberStats(currentUser);
+          }
+        }, 1200);
         if (pageRoute === 'login') {
           goToLoginDestinationIfReady();
         }
