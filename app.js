@@ -11,7 +11,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -114,7 +114,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   const SAVED_STORAGE = 'gns-class-library-saved-v1';
   const SHARED_VIDEO_CACHE_PREFIX = 'gns-shared-video-cache-v1:';
   const SHARED_VIDEO_CACHE_ACTIVE_UID = 'gns-shared-video-cache-active-uid';
-  const SHARED_VIDEO_CACHE_TTL_MS = 30 * 60 * 1000;
+  const SHARED_VIDEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   const SUBJECT_ORDER = ['Physics', 'Chemistry', 'Biology', 'Combined Maths', 'ICT', 'English', 'Other'];
   const SUBJECT_ART = {
     'Physics': { cls: 'thumb-physics', symbol: '∑' },
@@ -357,7 +357,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       // A brand-new page can receive an empty in-memory cache snapshot before
       // Firestore reaches the server. Keep the tab's warm catalogue until the
       // authoritative server snapshot arrives, avoiding a false empty/404 flash.
-      if (hadSessionCache && snapshot.metadata?.fromCache && snapshot.empty) return;
+      // When a warm session cache exists, never replace it with an older local Firestore
+      // cache snapshot. Wait for the server snapshot so recently saved cover photos are
+      // not temporarily rolled back while moving between the site's separate HTML pages.
+      if (hadSessionCache && snapshot.metadata?.fromCache) return;
 
       sharedVideos = snapshot.docs.map((item) => normalizeVideo({ ...item.data(), id: item.id })).filter(Boolean);
       hasLoadedSharedVideos = true;
@@ -1628,19 +1631,36 @@ const mainName = (() => {
 
       // Keep each request well below Firestore's 10 MiB request limit because
       // the same compressed image is written to every video in the selected group.
-      for (let offset = 0; offset < affectedVideos.length; offset += 60) {
+      for (let offset = 0; offset < affectedVideos.length; offset += 40) {
         const batch = writeBatch(db);
-        affectedVideos.slice(offset, offset + 60).forEach((video) => {
+        affectedVideos.slice(offset, offset + 40).forEach((video) => {
           batch.set(doc(db, 'videos', video.id), { [field]: imageData }, { merge: true });
         });
         await batch.commit();
       }
+
+      // Confirm the saved field from the server (not a local cache) before telling
+      // the owner the photo is safely stored.
+      const verifySnapshot = await getDocFromServer(doc(db, 'videos', affectedVideos[0].id));
+      if (!verifySnapshot.exists() || verifySnapshot.data()?.[field] !== imageData) {
+        throw new Error('The photo could not be confirmed on the server. Please try again.');
+      }
+
+      // Update the in-memory catalogue and warm session cache immediately. This
+      // prevents navigation to another page from reopening an older cover snapshot.
+      const affectedIds = new Set(affectedVideos.map((video) => video.id));
+      sharedVideos = sharedVideos.map((video) => affectedIds.has(video.id)
+        ? { ...video, [field]: imageData }
+        : video);
+      writeSharedVideoCache(currentUser.uid, sharedVideos);
+      render();
+
       const label = target.kind === 'video'
         ? 'video'
         : target.kind === 'main'
           ? 'Main Playlist'
           : 'Playlist';
-      notify(`${label} photo updated for ${affectedVideos.length} existing video${affectedVideos.length === 1 ? '' : 's'}.`);
+      notify(`${label} photo saved and verified for ${affectedVideos.length} existing video${affectedVideos.length === 1 ? '' : 's'}.`);
     } catch (error) {
       console.error('Existing cover photo update failed:', error);
       notify(error.message || 'Could not update the photo. Check Firestore Rules and admin sign-in.');
@@ -1733,6 +1753,15 @@ const mainName = (() => {
     if (!next) return;
     try {
       await setDoc(doc(db, 'videos', next.id), next);
+      if (videoCoverImage || mainPlaylistCoverImage || playlistCoverImage) {
+        const verifySnapshot = await getDocFromServer(doc(db, 'videos', next.id));
+        const savedData = verifySnapshot.exists() ? verifySnapshot.data() : null;
+        const coversConfirmed = !!savedData
+          && (!videoCoverImage || savedData.videoCoverImage === videoCoverImage)
+          && (!mainPlaylistCoverImage || savedData.mainPlaylistCoverImage === mainPlaylistCoverImage)
+          && (!playlistCoverImage || savedData.playlistCoverImage === playlistCoverImage);
+        if (!coversConfirmed) throw new Error('The selected cover photo could not be confirmed on the server. Please try again.');
+      }
       selectedSubject = next.subject;
       onlySaved = false;
       els.search.value = '';

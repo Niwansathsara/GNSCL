@@ -1,0 +1,23 @@
+GNS CLASS LIBRARY — PHOTO PERSISTENCE FIX
+
+මෙම update එකේ අරමුණ: Admin විසින් upload / Change photo කළ custom cover photo එක page මාරු කළාට, refresh කළාට හෝ ටික වේලාවක් ගත වූ පසුත් අතුරුදහන් නොවී පෙන්වීමයි.
+
+නිවැරදි කළ දේ:
+1. Cover photo එක save කළ පසු Firestore server එකෙන් නැවත කියවා එය සාර්ථකව save වී ඇති බව තහවුරු කරයි. තහවුරු නොවුණොත් success message එකක් නොපෙන්වා error එකක් පෙන්වයි.
+2. Existing Main Playlist / Playlist / Video photo update එකෙන් පසු app එකේ in-memory video list සහ session cache එක අලුත් photo එකෙන් update කරයි.
+3. වෙනත් page එකකට යද්දී පැරණි Firestore local-cache snapshot එකකින් නව session data overwrite වීම වළක්වයි. Session cache lifetime එක පැය 24ක් කර ඇත; server snapshot එක ලැබුණු විට server data එකම භාවිත වේ.
+4. Group photo updates batch 40 documents බැගින් සිදු කරයි; විශාල playlist වල request size අවදානම අඩු කරයි.
+5. අලුත් video එකකට photo එකක් එක් කරන විටත් Firestore server එකෙන් photo field එක තහවුරු කරයි.
+
+INSTALL
+1. ZIP එක Extract කරන්න.
+2. GitHub repository Niwansathsara/GNSCL එකේ root folder එකට ZIP එකේ files සියල්ල Replace කරන්න.
+3. Commit changes කරන්න.
+4. https://gnscl.pages.dev/ විවෘත කර Ctrl + F5 කරන්න.
+5. Admin account එකෙන් sign in වී කලින් photo එක නැතිවූ video / playlist එකට නැවත Change photo කර බලන්න.
+
+FIREBASE RULES:
+මෙම update එකේ Firestore Rules වෙනස් කර නැත. කලින් cover-photo fields සඳහා අවසර දී ඇති rules තබාගන්න. නැවත publish කිරීම අවශ්‍ය නැත.
+
+NOTE:
+මෙම fix එක app cache සහ save verification ගැටලු වළක්වයි. Firestore Console තුළ video document එකේ cover field එක ඇත්තටම පවතිනවාද යන්න අවසන් තහවුරු කිරීමයි. Save verification අසාර්ථක වුවහොත් app එක error message එකක් පෙන්වයි; ඒ අවස්ථාවේ Firestore Rules / Firebase Console පරීක්ෂා කළ යුතුය.
