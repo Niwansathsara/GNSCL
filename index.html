@@ -81,7 +81,7 @@
         <h1 id="hero-title">Good lessons.<br /><span>One easy place.</span></h1>
         <p class="hero-subtitle">A simple home for class recordings, revision videos and the little links that make learning easier.</p>
         <div class="hero-actions">
-          <a class="button button-primary button-large" href="library.html">Explore the library <span aria-hidden="true">↘</span></a>
+          <a class="button button-primary button-large" href="library.html" data-page-target="library">Explore the library <span aria-hidden="true">↘</span></a>
           <button class="button button-outline button-large admin-only hidden" data-admin-only id="heroAddBtn" type="button"><span class="plus-icon">+</span> Add class video</button>
         </div>
         <div class="hero-proof"><div class="avatar-stack" aria-hidden="true"><span>G</span><span>N</span><span>S</span></div><span>Made for focused learning</span><span class="proof-dot">·</span><span class="proof-muted">by G. Niwan Sathsara</span></div>
@@ -296,27 +296,7 @@
 />
 <p class="field-hint">
   Use the same playlist name for every video in this lesson.
-</p>
-<div class="cover-upload-grid" aria-label="Optional cover photos">
-  <div class="cover-upload-item">
-    <label class="field-label" for="videoCoverFile">Video cover photo <small>optional · this video only</small></label>
-    <input class="form-control cover-file-input" id="videoCoverFile" name="videoCoverFile" type="file" accept="image/jpeg,image/png,image/webp" />
-    <div class="cover-image-preview hidden" id="videoCoverPreview"></div>
-    <p class="field-hint">If empty, the YouTube thumbnail stays visible.</p>
-  </div>
-  <div class="cover-upload-item">
-    <label class="field-label" for="mainPlaylistCoverFile">Main Playlist photo <small>optional · shared</small></label>
-    <input class="form-control cover-file-input" id="mainPlaylistCoverFile" name="mainPlaylistCoverFile" type="file" accept="image/jpeg,image/png,image/webp" />
-    <div class="cover-image-preview hidden" id="mainPlaylistCoverPreview"></div>
-    <p class="field-hint">Used as the photo for this Main Playlist.</p>
-  </div>
-  <div class="cover-upload-item">
-    <label class="field-label" for="playlistCoverFile">Playlist photo <small>optional · shared</small></label>
-    <input class="form-control cover-file-input" id="playlistCoverFile" name="playlistCoverFile" type="file" accept="image/jpeg,image/png,image/webp" />
-    <div class="cover-image-preview hidden" id="playlistCoverPreview"></div>
-    <p class="field-hint">Used for the Playlist card and its videos unless a video has its own photo.</p>
-  </div>
-</div> <div class="form-row"><div><label class="field-label" for="videoSubject">Subject <span>*</span></label><select class="form-control" id="videoSubject" name="subject" required><option value="" disabled selected>Choose subject</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Combined Maths</option><option>ICT</option><option>English</option><option>Other</option></select></div><div><label class="field-label" for="videoTeacher">Teacher / class <small>optional</small></label><input class="form-control" id="videoTeacher" name="teacher" type="text" placeholder="e.g. Sir's revision class" maxlength="80" /></div></div>
+</p> <div class="form-row"><div><label class="field-label" for="videoSubject">Subject <span>*</span></label><select class="form-control" id="videoSubject" name="subject" required><option value="" disabled selected>Choose subject</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Combined Maths</option><option>ICT</option><option>English</option><option>Other</option></select></div><div><label class="field-label" for="videoTeacher">Teacher / class <small>optional</small></label><input class="form-control" id="videoTeacher" name="teacher" type="text" placeholder="e.g. Sir's revision class" maxlength="80" /></div></div>
         <label class="field-label" for="videoUrl">YouTube video link <span>*</span></label><div class="input-with-icon"><span>↗</span><input class="form-control" id="videoUrl" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required /></div><p class="field-hint">Use a public or unlisted link that viewers are allowed to access. Private videos will not play for everyone.</p>
         <label class="field-label" for="videoPassword">Video viewing password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoPassword" name="videoPassword" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="Set a password for this lesson" /><button class="password-toggle-btn" id="toggleVideoPassword" type="button" aria-controls="videoPassword" aria-pressed="false">Show</button></div><p class="field-hint">Students must enter this password before the lesson opens. Use a password you can safely share with your class.</p>
         <label class="field-label" for="videoDescription">Short note <small>optional</small></label><textarea class="form-control textarea" id="videoDescription" name="description" rows="2" maxlength="180" placeholder="What will students learn in this video?"></textarea>
@@ -328,7 +308,7 @@
     </section>
   </div>
 
-  <div class="modal-backdrop hidden" id="playerModal" role="presentation"><section class="player-panel" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><div><span id="playerSubject" class="player-subject">LESSON</span><h2 id="playerTitle">Class video</h2><p id="playerTeacher"></p></div><button class="modal-close" data-close-player type="button" aria-label="Close video">×</button></div><div class="player-frame-wrap"><iframe id="videoFrame" title="GNS Class Library video player" src="" sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="player-foot"><p id="playerDescription"></p></div></section></div>
+  <div class="modal-backdrop hidden" id="playerModal" role="presentation"><section class="player-panel" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><div><span id="playerSubject" class="player-subject">LESSON</span><h2 id="playerTitle">Class video</h2><p id="playerTeacher"></p></div><button class="modal-close" data-close-player type="button" aria-label="Close video">×</button></div><div class="player-frame-wrap"><iframe id="videoFrame" title="YouTube lesson player" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="player-foot"><p id="playerDescription"></p><a id="openYoutubeLink" class="text-link" href="#" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></div></section></div>
 
   <div class="modal-backdrop hidden" id="videoPasswordModal" role="presentation"><section class="modal-panel video-password-panel" role="dialog" aria-modal="true" aria-labelledby="videoPasswordTitle"><div class="modal-head"><div><span class="modal-eyebrow">LOCKED VIDEO</span><h2 id="videoPasswordTitle">Enter video password</h2><p id="videoPasswordVideoTitle">Enter the password to watch this lesson.</p></div><button class="modal-close" id="closeVideoPasswordModal" type="button" aria-label="Close password dialog">×</button></div><form id="videoPasswordForm"><label class="field-label" for="videoUnlockPassword">Video password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoUnlockPassword" name="password" type="password" minlength="1" maxlength="128" autocomplete="current-password" placeholder="Enter password" required /><button class="password-toggle-btn" id="toggleVideoUnlockPassword" type="button" aria-controls="videoUnlockPassword" aria-pressed="false">Show</button></div><div class="form-error hidden" id="videoPasswordError" role="alert"></div><div class="modal-actions"><button class="button button-outline" id="cancelVideoPassword" type="button">Cancel</button><button class="button button-primary" type="submit">Unlock video <span>↗</span></button></div></form></section></div>
 
