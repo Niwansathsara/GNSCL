@@ -5,7 +5,7 @@ GNS CLASS LIBRARY — PHOTO SAVE FIX (IMPORTANT)
 - Main Playlist පිටුවේ එක් එක් Playlist card එකට වෙනම photo එකක් දාන්න පුළුවන්.
 - Playlist පිටුවේ එම Playlist එකේ සියලු lessons/videos සඳහා ඒ එකම photo එක භාවිත වේ.
 - Main Playlist හෝ Playlist පිටුවේ විශාල hero/header photo එකක් දක්වන්නේ නැහැ. Photos card thumbnails වලට පමණයි.
-- Photos 720px දක්වා resize/compress කර Firestore හි එක් document එකක පමණක් save කරයි. Screen එකට ළඟ photo පමණක් download කරයි.
+- Photos 720px සිට අවශ්‍ය නම් 180px දක්වා aspect ratio එක නොවෙනස්ව පවත්වා adaptive resize/compress කර Firestore හි එක් document එකක පමණක් save කරයි. Detailed phone photos සඳහා compression attempts වැඩි කර ඇත. Screen එකට ළඟ photo පමණක් download කරයි.
 - Save සාර්ථක බව පෙන්වන්නේ Firebase server එකෙන් නැවත කියවා image data එක match වුණාට පසුව පමණයි.
 
 PHOTO SAVE නොවීමට තිබූ හේතුව
@@ -29,4 +29,4 @@ ERROR එකක් ආවොත්
 වැදගත්
 - firebase-config.js එක මේ ZIP එකේ දැනට තිබෙන gnscl-1291a project config එකමයි; වෙනත් Firebase project එකකට මාරු කර නැහැ.
 - Firestore Rules publish නොකර GitHub files පමණක් upload කළොත් save එක වැඩ කරන්නේ නැහැ.
-- Photo save එක Firebase server එකෙන් verify කරලා පසුව පමණක් success කියනවා.
+- Photo save එක Firebase server එකෙන් verify කරලා පසුව පමණක් success කියනවා. Image compression failure එකක් නම් Firestore Rules ගැන වැරදි උපදෙස් නොදී compression හේතුව වෙනම පෙන්වයි.

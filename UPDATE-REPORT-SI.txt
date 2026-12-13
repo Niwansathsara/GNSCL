@@ -10,7 +10,7 @@ PHOTO DESIGN
 PHOTO SAVE FIX
 - මුල් ZIP එකේ firestore.rules තුළ catalogCovers collection එකට permission තිබුණේ නැහැ. එයම save fail වීමට හේතු විය හැකියි.
 - අලුත් rules වල catalogCovers collection එකට verified Admin create/update සහ signed-in users read permissions දී ඇත.
-- Photo එක browser එකේදීම JPEG බවට compress කර 720px දක්වා resize කරයි.
+- Photo එක browser එකේදීම JPEG බවට compress කර 720px සිට අවශ්‍ය නම් 180px දක්වා adaptive ලෙස resize කරයි.
 - Upload කිරීමට පෙර Admin Firebase token එක refresh කර claims පරීක්ෂා කරයි.
 - setDoc server acknowledgement එකෙන් පසු getDocFromServer භාවිත කර photo bytes නැවත කියවා සසඳයි. තහවුරු නොවුණොත් success නොපෙන්වයි.
 - Save අසාර්ථක නම් error code එකත් සමඟ පැහැදිලි message එකක් පෙන්වයි.

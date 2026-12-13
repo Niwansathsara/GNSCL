@@ -844,8 +844,9 @@ const mainPlaylist = (() => {
       throw new Error('Choose a photo smaller than 15 MB. It will be compressed automatically.');
     }
 
-    // Let the browser decode JPEG/PNG/WEBP/HEIC/AVIF when supported. The saved
-    // result is always JPEG, so Firestore receives one predictable small format.
+    // Decode once, then try a few predictable JPEG sizes/qualities. The previous
+    // compressor stopped after ten attempts and could never go below 320x180,
+    // so detailed phone photos often failed before they were uploaded.
     let bitmap = null;
     let sourceImage = null;
     let sourceWidth = 0;
@@ -874,36 +875,45 @@ const mainPlaylist = (() => {
       bitmap?.close?.();
       throw new Error('The selected photo has invalid dimensions. Please choose another photo.');
     }
-    let scale = Math.min(1, 720 / Math.max(sourceWidth, sourceHeight));
-    let width = Math.max(1, Math.round(sourceWidth * scale));
-    let height = Math.max(1, Math.round(sourceHeight * scale));
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d', { alpha: false });
+
+    const contextCanvas = document.createElement('canvas');
+    const context = contextCanvas.getContext('2d', { alpha: false });
     if (!context) {
       bitmap?.close?.();
       throw new Error('Photo processing is not available in this browser.');
     }
 
+    const maxDimensions = [720, 640, 560, 480, 400, 340, 280, 220, 180];
+    const qualityLevels = [0.72, 0.56, 0.42];
+    const maxBlobBytes = 46 * 1024;
     let blob = null;
-    let quality = 0.78;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      canvas.width = width;
-      canvas.height = height;
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, width, height);
-      context.drawImage(bitmap || sourceImage, 0, 0, width, height);
-      blob = await canvasBlob(canvas, quality);
-      if (blob.size <= 38 * 1024) break;
-      if (quality > 0.52) quality -= 0.08;
-      else {
-        width = Math.max(320, Math.round(width * 0.88));
-        height = Math.max(180, Math.round(height * 0.88));
-        quality = 0.68;
+
+    try {
+      compressionAttempts:
+      for (const maxDimension of maxDimensions) {
+        // Scale width and height together to preserve the original aspect ratio.
+        const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
+        const width = Math.max(1, Math.round(sourceWidth * scale));
+        const height = Math.max(1, Math.round(sourceHeight * scale));
+        contextCanvas.width = width;
+        contextCanvas.height = height;
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(bitmap || sourceImage, 0, 0, width, height);
+
+        for (const quality of qualityLevels) {
+          blob = await canvasBlob(contextCanvas, quality);
+          if (blob && blob.size <= maxBlobBytes) break compressionAttempts;
+        }
       }
+    } finally {
+      bitmap?.close?.();
     }
-    bitmap?.close?.();
-    if (!blob || blob.size > 46 * 1024) {
-      throw new Error('This photo is too detailed to compress safely. Please choose another image.');
+
+    if (!blob || blob.size > maxBlobBytes) {
+      const error = new Error('This image could not be reduced enough for the small photo upload limit. Try a smaller or cropped JPG photo.');
+      error.code = 'photo/compression-failed';
+      throw error;
     }
 
     const dataUrl = await new Promise((resolve, reject) => {
@@ -912,8 +922,12 @@ const mainPlaylist = (() => {
       reader.onerror = () => reject(new Error('The compressed photo could not be prepared.'));
       reader.readAsDataURL(blob);
     });
+    // Keep the base64 data URL comfortably below the Firestore rule's string
+    // size ceiling (70,000 characters) and the document-size limit.
     if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 65000) {
-      throw new Error('The compressed photo is still too large. Please choose another image.');
+      const error = new Error('The compressed photo is still too large to upload. Please choose a smaller or cropped photo.');
+      error.code = 'photo/compression-failed';
+      throw error;
     }
     return dataUrl;
   }
@@ -1138,6 +1152,9 @@ const mainPlaylist = (() => {
 
   function friendlyPhotoSaveError(error) {
     const code = String(error?.code || '').toLowerCase();
+    if (code === 'photo/compression-failed') {
+      return `Photo NOT saved: ${error?.message || 'The image could not be compressed.'}`;
+    }
     if (code.includes('permission-denied')) {
       return 'Photo NOT saved: Firebase permission-denied. Publish the photo rules in Firebase Console (Firestore → Rules), then sign in again.';
     }
