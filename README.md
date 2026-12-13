@@ -65,10 +65,13 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Dynamic video cards and filter labels are also covered when they are re-rendered.
 
 
-## Latest playlist photo and Library loading update (13 December 2026)
+## Photo save and Library card update (14 December 2026)
 
-This build removes the Library cover photo and all separate Main Playlist cover photos. Each Playlist has one optional cover photo, reused on its Playlist card preview and every lesson card inside that Playlist. The Playlist detail page has no large cover/hero image. Photos are compressed in the browser, stored once per Playlist in Firestore `catalogCovers`, and lazy-loaded with a small session cache. Uploads are confirmed by reading the exact image back from Firestore before showing success.
+- Library shows a small optional photo on each Main Playlist card; there is no single Library banner image.
+- Main Playlist shows a small optional photo on each Playlist card; no large header/hero image is added.
+- Each Playlist has one optional photo that is reused across every lesson thumbnail inside that Playlist; there is no large Playlist hero image.
+- Photos are compressed in the browser, stored once per card/group in Firestore `catalogCovers`, and lazy-loaded only near the viewport. Confirmed photos are cached for fast page changes and refreshes.
+- The Admin upload refreshes its Firebase token, writes the document, then reads the exact image back from the Firestore server before showing success. Failed writes are not cached as saved.
+- The initial Library empty message remains hidden until a server-confirmed snapshot proves there are no lessons; pending writes are ignored.
 
-The initial Library empty message is hidden until a server-confirmed snapshot proves there are no published lessons; a skeleton is shown while that confirmation is pending. Pending Firestore writes are ignored so optimistic snapshots that may roll back do not replace the shared catalogue.
-
-See `UPDATE-REPORT-SI.txt` for Sinhala setup and troubleshooting. Keep the already-working `firebase-config.js`. If Firestore photo writes show `permission-denied`, publish the included `firestore.rules` in Firebase Console (uploading that file to GitHub does not publish live Firestore rules).
+See `UPDATE-REPORT-SI.txt` for Sinhala installation and troubleshooting. Keep the live `firebase-config.js`. **Important:** publish the included `firestore.rules` in Firebase Console; uploading that file to GitHub does not publish live Firestore Rules.

@@ -1,8 +1,8 @@
-INSTALL — GNS Class Library Player Safe Fix
+GNS CLASS LIBRARY — INSTALL
 
 1. Extract this ZIP.
-2. Replace only app.js in the GNSCL repository root.
-3. Commit and wait for Cloudflare Pages deployment.
-4. Open the site and press Ctrl+F5.
-
-Do not paste app.js into Firebase Rules. No Firestore Rules change is included or required by this player-only update.
+2. Upload the website files to the root of the existing GNSCL GitHub repository and replace the old files. Commit changes.
+3. Keep the Firebase project configuration already used by the live site.
+4. IMPORTANT: Firebase Console → Firestore Database → Rules: paste the complete firestore.rules file from this ZIP and Publish. GitHub upload alone does not publish Firestore Rules.
+5. After site deployment, open the site and press Ctrl + F5. Sign in using the verified Admin account.
+6. See UPDATE-REPORT-SI.txt for photo placement and troubleshooting.

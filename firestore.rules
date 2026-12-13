@@ -76,31 +76,27 @@ service cloud.firestore {
       allow delete: if isSiteAdmin();
     }
 
-    // Cover images are stored separately so the full video catalogue stays small.
-    // The browser fetches a cover only when its card approaches the viewport.
-    match /lessonCovers/{videoId} {
-      allow read: if request.auth != null;
-      allow create, update: if isSiteAdmin()
-        && request.resource.data.keys().hasOnly(['imageData', 'updatedAt'])
+    // Shared catalogue photos: one small compressed JPEG for a Main Playlist or Playlist.
+    // Only the verified Admin can write; any signed-in member can read.
+    function validCatalogPhoto() {
+      return request.resource.data.keys().hasOnly(['imageData', 'updatedAt'])
         && request.resource.data.keys().hasAll(['imageData', 'updatedAt'])
         && request.resource.data.imageData is string
         && request.resource.data.imageData.size() <= 70000
         && request.resource.data.imageData.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    match /catalogCovers/{coverId} {
+      allow read: if request.auth != null;
+      allow create, update: if isSiteAdmin() && validCatalogPhoto();
       allow delete: if isSiteAdmin();
     }
 
-    // Playlist cover photos are separate from video records.
-    // One photo is shared by every lesson card in that playlist and lazy-loaded.
-    match /catalogCovers/{coverId} {
+    // Backward compatibility for photo records made by older versions.
+    match /lessonCovers/{videoId} {
       allow read: if request.auth != null;
-      allow create, update: if isSiteAdmin()
-        && request.resource.data.keys().hasOnly(['imageData', 'updatedAt'])
-        && request.resource.data.keys().hasAll(['imageData', 'updatedAt'])
-        && request.resource.data.imageData is string
-        && request.resource.data.imageData.size() <= 70000
-        && request.resource.data.imageData.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
-        && request.resource.data.updatedAt == request.time;
+      allow create, update: if isSiteAdmin() && validCatalogPhoto();
       allow delete: if isSiteAdmin();
     }
 

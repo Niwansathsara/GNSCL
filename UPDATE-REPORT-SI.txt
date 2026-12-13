@@ -1,40 +1,40 @@
-GNS CLASS LIBRARY — PLAYLIST PHOTO SAVE + LIBRARY LOADING FIX
-Date: 2026-12-13
+GNS CLASS LIBRARY — PHOTO SAVE + LIBRARY PHOTO UPDATE
 
-මෙම update එකේ photo ක්‍රමය
-1. Library එකට වෙනම cover photo එකක් නැත.
-2. Main Playlist එකට වෙනම cover photo එකක් හෝ විශාල header image එකක් නැත.
-3. එක් එක් Playlist එකකට එක photo එකක් පමණක් දාන්න පුළුවන්.
-4. එම Playlist එකේ සියලු Lesson cards එකම photo එක භාවිත කරයි. Playlist card preview එකේද එම photo එක භාවිත වේ.
-5. Playlist detail page එකේ විශාල image/hero cover එකක් නැත. Photo එක වෙනස් කිරීමේ button එක title එක අසල පමණක් පෙන්වයි.
-6. Photo එක Adminට පමණක් Add / Change කළ හැකියි.
+PHOTO DESIGN
+1. Library පිටුවේ එක් එක් Main Playlist card එකට වෙනම photo එකක් දාන්න පුළුවන්. Library එකට පොදු එකම banner/photo එකක් නැහැ.
+2. Main Playlist පිටුවේ එක් එක් Playlist card එකට වෙනම photo එකක් දාන්න පුළුවන්.
+3. Playlist පිටුවේ එම Playlist එකේ සියලු Lessons/Videos සඳහා ඒ එකම photo එක භාවිත වේ.
+4. Main Playlist / Playlist header වල ලොකු hero photo පෙන්වන්නේ නැහැ. Photos cards සහ lesson thumbnails වල පමණයි.
+5. Photo Add/Change buttons පෙන්වන්නේ verified Adminට පමණයි.
 
-Photo save කිරීම
-- Photo එක browser එකේදීම JPEG බවට compress කර 640px පමණට resize කරයි. සාමාන්‍යයෙන් 40KB ට අඩු වේ.
-- එක photo එකක් `catalogCovers` Firestore collection එකේ එක document එකක පමණක් ගබඩා කරයි. Videos collection එකේ records එකින් එක වෙනස් කරන්නේ නැහැ.
-- Upload කිරීමට පෙර Admin ID token එක refresh කරයි.
-- `setDoc()` සාර්ථක වූ පසුව Firestore server එකෙන් එම document එක නැවත කියවා image bytes එක සමානදැයි තහවුරු කරයි. තහවුරු නොවුණොත් success message එකක් නොපෙන්වයි.
-- `permission-denied` වැනි දෝෂයක් ආවොත් පැහැදිලි පණිවිඩයක් පෙන්වයි.
-- Save තහවුරු වූ පසු photo එක session cache එකට දමා එම පිටුවේ ඇති අදාළ සියලු lesson cards එකවර update කරයි.
+PHOTO SAVE FIX
+- මුල් ZIP එකේ firestore.rules තුළ catalogCovers collection එකට permission තිබුණේ නැහැ. එයම save fail වීමට හේතු විය හැකියි.
+- අලුත් rules වල catalogCovers collection එකට verified Admin create/update සහ signed-in users read permissions දී ඇත.
+- Photo එක browser එකේදීම JPEG බවට compress කර 720px දක්වා resize කරයි.
+- Upload කිරීමට පෙර Admin Firebase token එක refresh කර claims පරීක්ෂා කරයි.
+- setDoc server acknowledgement එකෙන් පසු getDocFromServer භාවිත කර photo bytes නැවත කියවා සසඳයි. තහවුරු නොවුණොත් success නොපෙන්වයි.
+- Save අසාර්ථක නම් error code එකත් සමඟ පැහැදිලි message එකක් පෙන්වයි.
+- Save වූ photos පමණක් session cache එකේ තබා refresh/page change විට ඉක්මනින් පෙන්වයි.
 
-Refresh සහ speed
-- එකම browser tab session එකේ refresh/page change කරන විට photo එක sessionStorage cache එකෙන් වහාම පෙන්වයි.
-- Cache එකේ නැති photos පමණක් Firestore වෙතින් lazy-load කරයි; එක Playlist එකට එක Firestore read request එකක් පමණක් යොදා ගනී.
-- “No lessons published yet” පෙන්වන්නේ server එකෙන් Library එක ඇත්තටම හිස් බව තහවුරු කළ පසුව පමණයි.
-- Firestore pending-write snapshots භාවිත නොකරයි. එමඟින් rollback විය හැකි තාවකාලික data එකක් UI එකට යාම වළක්වයි.
-- තවම server snapshot එක තහවුරු වී නැත්නම් හිස් Library message එක වෙනුවට skeleton cards පෙන්වයි.
+SPEED
+- Photo එක Firestore හි එක් document එකක පමණක් තබයි; videos collection එකට photo data එක එකතු කරන්නේ නැහැ.
+- Images 240px viewport margin එක ඇතුළට එන විට පමණක් Firestore වෙතින් lazy-load වේ.
+- නැති photos එකම session එකේ නැවත නැවත Firestore වෙතින් ඉල්ලන්නේ නැහැ.
+- Pending photo image එක display:none කරන්නේ නැහැ; එවිට IntersectionObserver lazy-load එක නිවැරදිව ක්‍රියා කරයි.
 
-Install
-1. ZIP එක Extract කර website files සියල්ල දැනට භාවිත කරන GitHub repository root එකට Replace කර Commit කරන්න.
-2. දැනටමත් කලින් version එකේ `firestore.rules` Firebase Console → Firestore Database → Rules වෙත Publish කර තිබේ නම් මේ update එකේ rules permissions වෙනස් කර නැති නිසා නැවත Publish කිරීම අවශ්‍ය නැහැ.
-3. කලින් rules Publish කර නොතිබුණා නම්, හෝ photo save කිරීමේදී `permission-denied` ලැබුණොත්, ZIP එකේ `firestore.rules` සම්පූර්ණයෙන් Firebase Console වෙත paste කර Publish කරන්න. GitHub එකට rules file එක upload කිරීමෙන් live Firestore Rules වෙනස් නොවේ.
-4. `firebase-config.js` හි දැනට වැඩ කරන Firebase project configuration එක එලෙසම තබාගන්න.
-5. Website එක Deploy වුණාට පසු Ctrl + F5 කර Admin account එකෙන් sign in වන්න.
-6. Main Playlist එකක් විවෘත කර Playlist card එකේ “Add / change playlist photo” හෝ Playlist page header එකේ “Change playlist photo” ඔබන්න.
-7. “Playlist photo saved successfully” ලැබුණු පසු page එක refresh කර photo එක පවතින බව බලන්න.
+INSTALL — ඉතා වැදගත්
+1. ZIP එක Extract කර website files GitHub repository Niwansathsara/GNSCL root එකට Replace කර Commit කරන්න.
+2. Firebase Console → Firestore Database → Rules විවෘත කරන්න: https://console.firebase.google.com/project/gnscl-1291a/firestore/rules
+3. ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක Rules editor එකට paste කර Publish කරන්න. GitHub එකට rules file upload කිරීමෙන් live Firebase Rules වෙනස් වෙන්නේ නැහැ.
+4. දැනට වැඩ කරන firebase-config.js එක වෙනස් කරන්න එපා. ZIP එකේ තිබෙන config එක gnscl-1291a project එකම භාවිත කරයි.
+5. Site deploy වුණාට පසු Ctrl + F5 කර verified Admin Google account එකෙන් sign in වෙන්න.
+6. මුලින් එක Main Playlist card එකක photo එකක් save කර refresh කර බලන්න. පසුව එක් Playlist card එකක photo එකක් save කර එහි සියලු lesson thumbnails වලට එය යොදන බව බලන්න.
 
-දත්ත ආරක්ෂාව
-- මෙම update එක Firestore හි තිබෙන videos හෝ දැනට තිබෙන photos මකා නොදමයි.
-- පැරණි `lessonCovers` documents මකා නොදමයි; නමුත් නව UI එක individual Lesson photos භාවිත කරන්නේ නැහැ.
-- පැරණි Library/Main Playlist cover documents ද Firestore වෙතින් මකා නොදමයි; ඒවා තවදුරටත් UI එකේ පෙන්වන්නේ නැහැ.
-- Firebase live project එකට මෙම environment එකෙන් login වී සත්‍ය upload test කිරීම කළ නොහැකි නිසා, අවසාන සත්‍යාපනය production site එකේ Admin account එකෙන් කළ යුතුයි.
+ERROR
+- permission-denied: Firestore Rules Publish කර නැහැ, නැත්නම් signed-in account එක verified Admin නොවේ.
+- unauthenticated: Admin account එකෙන් sign out/sign in කරන්න.
+- unavailable: Internet/Firebase connection පරීක්ෂා කරන්න.
+- image format: JPG/PNG/WEBP උත්සාහ කරන්න; HEIC/AVIF decode support browser එක අනුව වෙනස් විය හැක.
+
+LIVE FIREBASE TEST
+මෙම environment එකෙන් ownerගේ live Firebase account එකට authenticate වී photo එක upload කිරීම කළ නොහැක. Code-level checks සාර්ථක වුවත්, production save test එකට ඉහත Firestore Rules Publish කිරීම අවශ්‍යයි.

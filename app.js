@@ -178,7 +178,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   try {
     const savedCatalogCovers = JSON.parse(sessionStorage.getItem('gns-catalog-cover-cache-v1') || '{}');
     Object.entries(savedCatalogCovers).slice(-18).forEach(([key, value]) => {
-      if (key.startsWith('playlist--') && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 60000) {
+      if (/^(playlist|main)--/.test(key) && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 65000) {
         catalogCoverCache.set(key, value);
       }
     });
@@ -840,27 +840,47 @@ const mainPlaylist = (() => {
 
   async function compressPlaylistPhoto(file) {
     if (!(file instanceof File) || !file.size) return '';
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      throw new Error('Choose a JPG, PNG or WEBP photo.');
-    }
-    if (file.size > 12 * 1024 * 1024) {
-      throw new Error('Choose a photo smaller than 12 MB. It will be compressed automatically.');
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error('Choose a photo smaller than 15 MB. It will be compressed automatically.');
     }
 
-    let bitmap;
+    // Let the browser decode JPEG/PNG/WEBP/HEIC/AVIF when supported. The saved
+    // result is always JPEG, so Firestore receives one predictable small format.
+    let bitmap = null;
+    let sourceImage = null;
+    let sourceWidth = 0;
+    let sourceHeight = 0;
     try {
-      bitmap = await createImageBitmap(file);
+      if (typeof createImageBitmap === 'function') {
+        bitmap = await createImageBitmap(file);
+        sourceWidth = bitmap.width;
+        sourceHeight = bitmap.height;
+      } else {
+        sourceImage = await new Promise((resolve, reject) => {
+          const objectUrl = URL.createObjectURL(file);
+          const image = new Image();
+          image.onload = () => { URL.revokeObjectURL(objectUrl); resolve(image); };
+          image.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('decode')); };
+          image.src = objectUrl;
+        });
+        sourceWidth = sourceImage.naturalWidth;
+        sourceHeight = sourceImage.naturalHeight;
+      }
     } catch (_) {
-      throw new Error('This photo could not be opened. Please choose another JPG, PNG or WEBP file.');
+      throw new Error('This photo format could not be opened by this browser. Please choose a JPG, PNG or WEBP photo.');
     }
 
-    let scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
-    let width = Math.max(1, Math.round(bitmap.width * scale));
-    let height = Math.max(1, Math.round(bitmap.height * scale));
+    if (!sourceWidth || !sourceHeight) {
+      bitmap?.close?.();
+      throw new Error('The selected photo has invalid dimensions. Please choose another photo.');
+    }
+    let scale = Math.min(1, 720 / Math.max(sourceWidth, sourceHeight));
+    let width = Math.max(1, Math.round(sourceWidth * scale));
+    let height = Math.max(1, Math.round(sourceHeight * scale));
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) {
-      bitmap.close?.();
+      bitmap?.close?.();
       throw new Error('Photo processing is not available in this browser.');
     }
 
@@ -871,7 +891,7 @@ const mainPlaylist = (() => {
       canvas.height = height;
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, width, height);
-      context.drawImage(bitmap, 0, 0, width, height);
+      context.drawImage(bitmap || sourceImage, 0, 0, width, height);
       blob = await canvasBlob(canvas, quality);
       if (blob.size <= 38 * 1024) break;
       if (quality > 0.52) quality -= 0.08;
@@ -881,9 +901,9 @@ const mainPlaylist = (() => {
         quality = 0.68;
       }
     }
-    bitmap.close?.();
-    if (!blob || blob.size > 40 * 1024) {
-      throw new Error('This photo is too detailed to compress safely. Please choose a smaller image.');
+    bitmap?.close?.();
+    if (!blob || blob.size > 46 * 1024) {
+      throw new Error('This photo is too detailed to compress safely. Please choose another image.');
     }
 
     const dataUrl = await new Promise((resolve, reject) => {
@@ -892,7 +912,7 @@ const mainPlaylist = (() => {
       reader.onerror = () => reject(new Error('The compressed photo could not be prepared.'));
       reader.readAsDataURL(blob);
     });
-    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 55000) {
+    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 65000) {
       throw new Error('The compressed photo is still too large. Please choose another image.');
     }
     return dataUrl;
@@ -986,35 +1006,42 @@ const mainPlaylist = (() => {
     return `${scope}--${encodeURIComponent(normalized.join('::'))}`;
   }
 
+  function isCatalogPhotoKey(key) {
+    return typeof key === 'string' && /^(playlist|main)--/.test(key);
+  }
+
   function catalogCoverImageMarkup(key) {
-    // Render a session-cached playlist photo directly into the first HTML paint.
-    // This prevents the YouTube thumbnail from flashing briefly after refresh.
+    // A session-cached image is put in the HTML immediately to prevent a
+    // thumbnail flash after refresh. Otherwise the image is loaded lazily.
     const cachedPhoto = catalogCoverCache.get(key);
     const hasCachedPhoto = typeof cachedPhoto === 'string' && cachedPhoto.startsWith('data:image/jpeg;base64,');
-    const imageClass = hasCachedPhoto ? 'catalog-cover-photo' : 'catalog-cover-photo hidden';
+    const imageClass = hasCachedPhoto ? 'catalog-cover-photo' : 'catalog-cover-photo catalog-cover-pending';
     const source = hasCachedPhoto ? `src="${safeText(cachedPhoto)}"` : '';
-    return `<img class="${imageClass}" data-catalog-cover-key="${safeText(key)}" ${source} alt="" aria-hidden="true" loading="eager" decoding="sync" fetchpriority="high" />`;
+    return `<img class="${imageClass}" data-catalog-cover-key="${safeText(key)}" ${source} alt="" aria-hidden="true" loading="lazy" decoding="async" />`;
   }
 
   function persistCatalogCoverCache() {
     try {
       const recent = [...catalogCoverCache.entries()]
-        .filter(([key, value]) => key.startsWith('playlist--') && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
-        .slice(-18);
+        .filter(([key, value]) => isCatalogPhotoKey(key) && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
+        .slice(-16);
       sessionStorage.setItem('gns-catalog-cover-cache-v1', JSON.stringify(Object.fromEntries(recent)));
     } catch (_) { /* Cache is optional; Firestore remains the permanent source. */ }
   }
 
   function rememberCatalogCover(key, imageData) {
-    // Move an updated photo to the newest position so it is not dropped from the small session cache.
+    if (!isCatalogPhotoKey(key)) return;
     catalogCoverCache.delete(key);
-    catalogCoverCache.set(key, imageData);
-    while (catalogCoverCache.size > 36) catalogCoverCache.delete(catalogCoverCache.keys().next().value);
-    if (typeof imageData === 'string' && imageData.startsWith('data:image/jpeg;base64,')) persistCatalogCoverCache();
+    // null means the server confirmed that no photo has been saved for this card.
+    // This prevents an empty cover lookup from repeating on every render/filter change.
+    const safeValue = typeof imageData === 'string' && imageData.startsWith('data:image/jpeg;base64,') ? imageData : null;
+    catalogCoverCache.set(key, safeValue);
+    while (catalogCoverCache.size > 32) catalogCoverCache.delete(catalogCoverCache.keys().next().value);
+    if (safeValue) persistCatalogCoverCache();
   }
 
-  function catalogCoverButtonMarkup(key, label = 'Add / change playlist photo') {
-    if (!isAdmin || !key.startsWith('playlist--')) return '';
+  function catalogCoverButtonMarkup(key, label = 'Add / change photo') {
+    if (!isAdmin || !isCatalogPhotoKey(key)) return '';
     return `<div class="catalog-cover-admin-actions"><button class="change-cover-button" data-change-catalog-cover="${safeText(key)}" type="button">${safeText(label)}</button></div>`;
   }
 
@@ -1027,13 +1054,16 @@ const mainPlaylist = (() => {
       image.dataset.coverApplied = 'no';
       frame?.querySelector('.youtube-thumbnail')?.classList.remove('hidden');
     };
-    // Set and reveal the cached data URL immediately; avoid reassigning an identical src.
+    image.onload = () => {
+      image.dataset.coverApplied = 'yes';
+      image.dataset.coverValue = dataUrl;
+      image.classList.remove('hidden', 'catalog-cover-pending');
+      frame?.querySelectorAll('.youtube-thumbnail, .fallback-art, .catalog-cover-placeholder')
+        .forEach((node) => node.classList.add('hidden'));
+    };
+    // Only switch the visible thumbnail after the new image has decoded.
     if (image.getAttribute('src') !== dataUrl) image.src = dataUrl;
-    image.dataset.coverApplied = 'yes';
-    image.dataset.coverValue = dataUrl;
-    image.classList.remove('hidden');
-    frame?.querySelectorAll('.youtube-thumbnail, .fallback-art, .catalog-cover-placeholder')
-      .forEach((node) => node.classList.add('hidden'));
+    else if (image.complete && image.naturalWidth > 0) image.onload?.();
   }
 
   function applyCatalogCoverEverywhere(key, dataUrl) {
@@ -1043,22 +1073,23 @@ const mainPlaylist = (() => {
   }
 
   async function loadCatalogCover(key) {
-    if (!db || !currentUser || !key || !key.startsWith('playlist--')) return null;
+    if (!db || !currentUser || !isCatalogPhotoKey(key)) return null;
     if (catalogCoverCache.has(key)) return catalogCoverCache.get(key);
     if (catalogCoverRequests.has(key)) return catalogCoverRequests.get(key);
 
     const request = (async () => {
       try {
-        const snapshot = await getDoc(doc(db, 'catalogCovers', key));
+        // Server read avoids caching a temporary empty local snapshot as the permanent result.
+        const snapshot = await getDocFromServer(doc(db, 'catalogCovers', key));
         const imageData = snapshot.exists() ? String(snapshot.data()?.imageData || '') : '';
-        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 60000
+        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 65000
           ? imageData
           : null;
         rememberCatalogCover(key, safeImage);
         if (safeImage) applyCatalogCoverEverywhere(key, safeImage);
         return safeImage;
       } catch (error) {
-        console.warn('Could not load playlist cover:', key, error);
+        console.warn('Could not load catalog photo:', key, error);
         return null;
       } finally {
         catalogCoverRequests.delete(key);
@@ -1075,7 +1106,7 @@ const mainPlaylist = (() => {
           catalogCoverObserver.unobserve(entry.target);
           loadCatalogCover(entry.target.dataset.catalogCoverKey);
         });
-      }, { rootMargin: '320px 0px' })
+      }, { rootMargin: '240px 0px' })
     : null;
 
   function observeCatalogCoverImages(root = document) {
@@ -1083,7 +1114,7 @@ const mainPlaylist = (() => {
     catalogCoverObserver?.disconnect();
     root.querySelectorAll('img[data-catalog-cover-key]').forEach((image) => {
       const key = image.dataset.catalogCoverKey;
-      if (!key.startsWith('playlist--')) return;
+      if (!isCatalogPhotoKey(key)) return;
       if (catalogCoverCache.has(key)) {
         const cached = catalogCoverCache.get(key);
         if (cached) applyCatalogCoverToImage(image, cached);
@@ -1096,8 +1127,8 @@ const mainPlaylist = (() => {
   }
 
   function chooseCatalogCover(key) {
-    if (!isAdmin || !db || !currentUser || !key?.startsWith('playlist--')) {
-      notify('Only the verified site administrator can change playlist photos.');
+    if (!isAdmin || !db || !currentUser || !isCatalogPhotoKey(key)) {
+      notify('Only the verified site administrator can change photos.');
       return;
     }
     selectedCatalogCoverKey = key;
@@ -1107,42 +1138,68 @@ const mainPlaylist = (() => {
 
   function friendlyPhotoSaveError(error) {
     const code = String(error?.code || '').toLowerCase();
-    if (code.includes('permission-denied')) return 'Photo save blocked by Firebase Rules. Publish the firestore.rules file in Firebase Console, and check that the verified Admin email matches.';
-    if (code.includes('unauthenticated')) return 'Your Admin login expired. Sign out, sign in again, then save the photo.';
-    if (code.includes('unavailable') || code.includes('deadline-exceeded')) return 'Firebase could not be reached. Check the internet connection and try again.';
-    if (code.includes('resource-exhausted') || code.includes('invalid-argument')) return 'The photo is too large for the library. Choose another smaller photo.';
-    return error?.message || 'Photo could not be saved to Firebase. Check Firestore Rules and try again.';
+    if (code.includes('permission-denied')) {
+      return 'Photo NOT saved: Firebase permission-denied. Publish the photo rules in Firebase Console (Firestore → Rules), then sign in again.';
+    }
+    if (code.includes('unauthenticated')) return 'Photo NOT saved: Admin login expired. Sign out and sign in again.';
+    if (code.includes('unavailable') || code.includes('deadline-exceeded') || code.includes('network-request-failed')) return 'Photo NOT saved: Firebase connection failed. Check internet and retry.';
+    if (code.includes('resource-exhausted') || code.includes('invalid-argument')) return 'Photo NOT saved: image data was too large or invalid. Choose another photo.';
+    if (code.includes('failed-precondition')) return 'Photo NOT saved: Firestore database setup is incomplete. Check Firebase Console.';
+    return `Photo NOT saved${code ? ` (${code})` : ''}: ${error?.message || 'unknown error'}. Check Firebase Console → Firestore → Rules.`;
   }
 
   async function saveSelectedCatalogCover(file) {
     const key = selectedCatalogCoverKey;
     selectedCatalogCoverKey = null;
     if (!file || !key) return;
-    if (!isAdmin || !db || !currentUser || !key.startsWith('playlist--')) {
-      notify('Only the verified site administrator can change playlist photos.');
+    if (!isAdmin || !db || !currentUser || !isCatalogPhotoKey(key)) {
+      notify('Only the verified site administrator can save photos.');
       return;
     }
+
+    let saved = false;
     try {
+      notify('Preparing photo…');
       const imageData = await compressPlaylistPhoto(file);
-      if (imageData.length > 60000) throw new Error('The compressed photo is too large. Choose a smaller photo.');
-      // Refresh the verified Admin token before attempting the write.
-      await currentUser.getIdToken(true);
+      if (imageData.length > 65000) throw new Error('Compressed photo is too large. Choose a smaller photo.');
+
+      // Refresh and inspect the exact Firebase token used by Firestore Rules.
+      const tokenResult = await currentUser.getIdTokenResult(true);
+      const tokenEmail = String(tokenResult?.claims?.email || currentUser.email || '').trim().toLowerCase();
+      const tokenVerified = tokenResult?.claims?.email_verified === true || currentUser.emailVerified === true;
+      if (tokenEmail !== normalizedAdminEmail || !tokenVerified) {
+        throw Object.assign(new Error('Sign in with the verified site Admin email before saving photos.'), { code: 'admin/not-authorized' });
+      }
+
       const coverRef = doc(db, 'catalogCovers', key);
-      await setDoc(coverRef, { imageData, updatedAt: serverTimestamp() });
-      // Confirm that Firestore has committed the exact bytes before showing success.
+      // setDoc resolves only after Firestore acknowledges the server write.
+      await setDoc(coverRef, {
+        imageData,
+        updatedAt: serverTimestamp()
+      }, { merge: false });
+
+      // Read from the server (not the local cache) and compare the saved bytes.
       const confirmed = await getDocFromServer(coverRef);
       const savedImage = confirmed.exists() ? String(confirmed.data()?.imageData || '') : '';
       if (!confirmed.exists() || savedImage !== imageData) {
-        throw new Error('Firebase did not return the saved photo. Please try again.');
+        throw Object.assign(new Error('Firestore write returned, but the saved image did not match. Please retry.'), { code: 'photo/verification-failed' });
       }
+
       rememberCatalogCover(key, savedImage);
       applyCatalogCoverEverywhere(key, savedImage);
-      notify('Playlist photo saved successfully. It will be used for every lesson in this playlist.');
+      saved = true;
+      notify('Photo saved to Firebase. It will remain after refresh.');
     } catch (error) {
-      console.error('Playlist cover save failed:', error);
-      notify(friendlyPhotoSaveError(error));
+      console.error('Catalog photo save failed:', { key, code: error?.code, message: error?.message, error });
+      const code = String(error?.code || '').toLowerCase();
+      if (code === 'admin/not-authorized') notify(error.message);
+      else notify(friendlyPhotoSaveError(error));
     } finally {
       els.catalogCoverInput.value = '';
+      if (!saved) {
+        // Do not keep an unsaved/optimistic image in the cache.
+        catalogCoverCache.delete(key);
+      }
     }
   }
 
@@ -1258,6 +1315,7 @@ const mainName = (() => {
       : main.name;
 
     const newest = main.items[0];
+    const mainCoverKey = catalogCoverKey('main', main.subject, main.name);
 
     return `
       <article class="playlist-catalog-card">
@@ -1267,7 +1325,7 @@ const mainName = (() => {
           type="button"
           aria-label="Open ${safeText(title)}"
         >
-          ${newest ? thumbnailMarkup(newest, index < 2) : ''}
+          ${newest ? thumbnailMarkup(newest, index < 2, mainCoverKey) : ''}
           <span class="playlist-catalog-preview-overlay">View playlists ↗</span>
         </button>
 
@@ -1286,6 +1344,7 @@ const mainName = (() => {
               type="button"
             >View playlists ↗</button>
           </div>
+          ${catalogCoverButtonMarkup(mainCoverKey, 'Add / change Main Playlist photo')}
         </div>
       </article>
     `;
@@ -1323,7 +1382,7 @@ const mainName = (() => {
                   type="button"
                 >View videos ↗</button>
               </div>
-              ${catalogCoverButtonMarkup(coverKey, 'Add / change playlist photo')}
+              ${catalogCoverButtonMarkup(coverKey, 'Add / change Playlist photo')}
             </div>
           </article>
         `;
@@ -1371,7 +1430,7 @@ const mainName = (() => {
           <h1>${safeText(activeLesson.name)}</h1>
           <p>Videos in this playlist</p>
           <span class="playlist-route-count">${activeLesson.items.length} videos</span>
-          ${catalogCoverButtonMarkup(catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name), 'Change playlist photo')}
+          ${catalogCoverButtonMarkup(catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name), 'Change Playlist photo')}
         </div>
       </header>
       <div class="playlist-view-grid">
