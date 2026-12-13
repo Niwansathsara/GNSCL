@@ -57,7 +57,6 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Google Fonts stylesheets load without blocking the initial page paint. Firebase modules and video-related hosts are preconnected/preloaded.
 - Admin-only member-count listeners run only on the Home page; the signed-in user's presence heartbeat still operates on other pages.
 - The browser may still take time to stream the actual YouTube video depending on the viewer's internet connection and YouTube availability.
-- Lesson cover photos are stored separately in Firestore `lessonCovers` documents and are fetched lazily as cards approach the viewport; see `UPDATE-REPORT-SI.txt`.
 
 ## Mobile icon appearance update
 
@@ -66,16 +65,10 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 - Dynamic video cards and filter labels are also covered when they are re-rendered.
 
 
-## December 2026 navigation / player / lesson photo update
+## Latest playlist photo and Library loading update (13 December 2026)
 
-See `UPDATE-REPORT-SI.txt` for the Sinhala change report and deployment steps. This version waits for the initial Firebase auth state before protected navigation, avoids loading the full video collection on pages that do not need it (except the verified admin Home view, which maintains the public count summary), hides the outbound YouTube link from non-admin users, and lazy-loads compressed lesson cover photos from the separate `lessonCovers` collection. **Publish the included `firestore.rules` in Firebase Console** before using lesson photo uploads.
+This build removes the Library cover photo and all separate Main Playlist cover photos. Each Playlist has one optional cover photo, reused on its Playlist card preview and every lesson card inside that Playlist. The Playlist detail page has no large cover/hero image. Photos are compressed in the browser, stored once per Playlist in Firestore `catalogCovers`, and lazy-loaded with a small session cache. Uploads are confirmed by reading the exact image back from Firestore before showing success.
 
+The initial Library empty message is hidden until a server-confirmed snapshot proves there are no published lessons; a skeleton is shown while that confirmation is pending. Pending Firestore writes are ignored so optimistic snapshots that may roll back do not replace the shared catalogue.
 
-## Login persistence and playlist cover photos
-
-See `UPDATE-REPORT-SI.txt` for the Sinhala report and deployment steps. Firebase local persistence is explicitly enabled; Main Playlist and Playlist cover images are stored separately in `catalogCovers`, while individual lesson images remain in `lessonCovers`. Photos are compressed and lazy-loaded. **Publish the included `firestore.rules` before using photo uploads.**
-
-
-## Latest: Library photos, login persistence and loading fix (13 December 2026)
-
-The latest update adds a separate Library cover, individual Main Playlist / Playlist / Lesson photos, Firebase browser-local login persistence, a small session cache for compressed photos and lessons, lazy loading, and a skeleton state while the first server-confirmed Library snapshot arrives. Read `UPDATE-REPORT-SI.txt` and `COVER-PHOTO-SETUP-SI.txt`. **Publish the included `firestore.rules` in Firebase Console before photo uploads.**
+See `UPDATE-REPORT-SI.txt` for Sinhala setup and troubleshooting. Keep the already-working `firebase-config.js`. If Firestore photo writes show `permission-denied`, publish the included `firestore.rules` in Firebase Console (uploading that file to GitHub does not publish live Firestore rules).

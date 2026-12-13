@@ -11,7 +11,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -156,9 +156,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     toast: document.getElementById('toast'),
     toastText: document.getElementById('toastText'),
     importFile: document.getElementById('importFile'),
-    coverPhotoInput: document.getElementById('coverPhotoInput'),
     catalogCoverInput: document.getElementById('catalogCoverInput'),
-    videoCoverPhoto: document.getElementById('videoCoverPhoto'),
     userAuthBtn: document.getElementById('userAuthBtn'),
     userAccountWrap: document.getElementById('userAccountWrap'),
     userAccountBtn: document.getElementById('userAccountBtn'),
@@ -174,26 +172,17 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let resolveInitialAuthState;
   let initialAuthStateReady = false;
   const initialAuthState = new Promise((resolve) => { resolveInitialAuthState = resolve; });
-  const lessonCoverCache = new Map();
-  const lessonCoverRequests = new Map();
   const catalogCoverCache = new Map();
   const catalogCoverRequests = new Map();
   // Keep a small set of recent compressed photos between HTML page loads.
   try {
-    const savedLessonCovers = JSON.parse(sessionStorage.getItem('gns-lesson-cover-cache-v1') || '{}');
-    Object.entries(savedLessonCovers).slice(-16).forEach(([key, value]) => {
-      if (typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 70000) {
-        lessonCoverCache.set(key, value);
-      }
-    });
     const savedCatalogCovers = JSON.parse(sessionStorage.getItem('gns-catalog-cover-cache-v1') || '{}');
-    Object.entries(savedCatalogCovers).slice(-16).forEach(([key, value]) => {
-      if (typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 70000) {
+    Object.entries(savedCatalogCovers).slice(-18).forEach(([key, value]) => {
+      if (key.startsWith('playlist--') && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 60000) {
         catalogCoverCache.set(key, value);
       }
     });
   } catch (_) { /* Optional page-to-page cover cache. */ }
-  let selectedCoverVideoId = null;
   let selectedCatalogCoverKey = null;
   let firestoreUnsubscribe = null;
   let publicLibraryStatsUnsubscribe = null;
@@ -280,7 +269,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       sharedVideos = cached.videos.map(normalizeVideo).filter(Boolean);
       hasLoadedSharedVideos = true;
       hasResolvedVideoSource = true;
-      hasConfirmedVideoSource = cached.serverConfirmed === true;
+      // An empty cached catalogue must never show the final empty-state message.
+      // Wait for this page's live Firestore server snapshot to confirm that it is really empty.
+      hasConfirmedVideoSource = cached.serverConfirmed === true && cached.videos.length > 0;
       videoSourceLoadError = false;
       sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
       return true;
@@ -373,6 +364,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     if (hadSessionCache) render();
 
     firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), { includeMetadataChanges: true }, (snapshot) => {
+      // Ignore optimistic local snapshots until the server acknowledges every write.
+      if (snapshot.metadata?.hasPendingWrites) return;
       // A brand-new page can receive an empty in-memory cache snapshot before
       // Firestore reaches the server. Keep the tab's warm catalogue until the
       // authoritative server snapshot arrives, avoiding a false empty/404 flash.
@@ -817,7 +810,7 @@ const mainPlaylist = (() => {
 
   function getArt(subject) { return SUBJECT_ART[subject] || SUBJECT_ART.Other; }
 
-  function thumbnailMarkup(video, prioritize = false) {
+  function thumbnailMarkup(video, prioritize = false, sharedPlaylistCoverKey = '') {
     const videoId = getYoutubeId(video.url);
     const art = getArt(video.subject);
     const locked = hasVideoPasswordLock(video);
@@ -832,99 +825,11 @@ const mainPlaylist = (() => {
     if (videoId) {
       const loading = prioritize ? 'eager' : 'lazy';
       const priority = prioritize ? 'high' : 'low';
-      const customCover = `<img class="lesson-cover-photo${locked ? ' video-password-locked-media' : ''} hidden" data-cover-video-id="${safeText(video.id)}" alt="" decoding="async" />`;
-      const youtubeThumb = `<img class="youtube-thumbnail ${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" />`;
-      return `${customCover}${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+      const sharedCover = sharedPlaylistCoverKey ? catalogCoverImageMarkup(sharedPlaylistCoverKey) : '';
+      const youtubeThumb = `<img class="youtube-thumbnail ${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling?.classList.remove('hidden')" />`;
+      return `${sharedCover}${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
     }
     return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
-  }
-
-  function applyLessonCoverToImage(image, dataUrl) {
-    if (!image || !dataUrl) return;
-    if (image.dataset.coverApplied === 'yes') return;
-    const thumbnail = image.parentElement?.querySelector('.youtube-thumbnail');
-    const fallback = image.parentElement?.querySelector('.fallback-art');
-    image.onload = () => {
-      image.classList.remove('hidden');
-      thumbnail?.classList.add('hidden');
-      fallback?.classList.add('hidden');
-      image.dataset.coverApplied = 'yes';
-    };
-    image.onerror = () => {
-      image.classList.add('hidden');
-      if (thumbnail) thumbnail.classList.remove('hidden');
-      else fallback?.classList.remove('hidden');
-    };
-    image.src = dataUrl;
-  }
-
-  function applyLessonCoverEverywhere(videoId, dataUrl) {
-    document.querySelectorAll('[data-cover-video-id]').forEach((image) => {
-      if (image.dataset.coverVideoId === videoId) applyLessonCoverToImage(image, dataUrl);
-    });
-  }
-
-  function persistLessonCoverCache() {
-    try {
-      const recent = [...lessonCoverCache.entries()]
-        .filter(([, value]) => typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
-        .slice(-16);
-      sessionStorage.setItem('gns-lesson-cover-cache-v1', JSON.stringify(Object.fromEntries(recent)));
-    } catch (_) { /* Storage quota is not required for normal site operation. */ }
-  }
-
-  async function loadLessonCover(videoId) {
-    if (!db || !currentUser || !videoId) return null;
-    if (lessonCoverCache.has(videoId)) return lessonCoverCache.get(videoId);
-    if (lessonCoverRequests.has(videoId)) return lessonCoverRequests.get(videoId);
-
-    const request = (async () => {
-      try {
-        const snapshot = await getDoc(doc(db, 'lessonCovers', videoId));
-        const imageData = snapshot.exists() ? String(snapshot.data()?.imageData || '') : '';
-        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 70000
-          ? imageData
-          : null;
-        lessonCoverCache.set(videoId, safeImage);
-        if (safeImage) {
-          persistLessonCoverCache();
-          applyLessonCoverEverywhere(videoId, safeImage);
-        }
-        return safeImage;
-      } catch (error) {
-        console.warn('Could not load lesson cover:', videoId, error);
-        return null;
-      } finally {
-        lessonCoverRequests.delete(videoId);
-      }
-    })();
-    lessonCoverRequests.set(videoId, request);
-    return request;
-  }
-
-  const lessonCoverObserver = 'IntersectionObserver' in window
-    ? new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          lessonCoverObserver.unobserve(entry.target);
-          loadLessonCover(entry.target.dataset.coverVideoId);
-        });
-      }, { rootMargin: '260px 0px' })
-    : null;
-
-  function observeLessonCoverImages(root = els.videoGrid) {
-    lessonCoverObserver?.disconnect();
-    if (!db || !currentUser || !root) return;
-    root.querySelectorAll('img[data-cover-video-id]').forEach((image) => {
-      const videoId = image.dataset.coverVideoId;
-      if (lessonCoverCache.has(videoId)) {
-        const cached = lessonCoverCache.get(videoId);
-        if (cached) applyLessonCoverToImage(image, cached);
-        return;
-      }
-      if (lessonCoverObserver) lessonCoverObserver.observe(image);
-      else loadLessonCover(videoId);
-    });
   }
 
   function canvasBlob(canvas, quality) {
@@ -933,7 +838,7 @@ const mainPlaylist = (() => {
     });
   }
 
-  async function compressLessonCover(file) {
+  async function compressPlaylistPhoto(file) {
     if (!(file instanceof File) || !file.size) return '';
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       throw new Error('Choose a JPG, PNG or WEBP photo.');
@@ -949,7 +854,7 @@ const mainPlaylist = (() => {
       throw new Error('This photo could not be opened. Please choose another JPG, PNG or WEBP file.');
     }
 
-    let scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+    let scale = Math.min(1, 640 / Math.max(bitmap.width, bitmap.height));
     let width = Math.max(1, Math.round(bitmap.width * scale));
     let height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement('canvas');
@@ -968,7 +873,7 @@ const mainPlaylist = (() => {
       context.fillRect(0, 0, width, height);
       context.drawImage(bitmap, 0, 0, width, height);
       blob = await canvasBlob(canvas, quality);
-      if (blob.size <= 46 * 1024) break;
+      if (blob.size <= 38 * 1024) break;
       if (quality > 0.52) quality -= 0.08;
       else {
         width = Math.max(320, Math.round(width * 0.88));
@@ -977,7 +882,7 @@ const mainPlaylist = (() => {
       }
     }
     bitmap.close?.();
-    if (!blob || blob.size > 50 * 1024) {
+    if (!blob || blob.size > 40 * 1024) {
       throw new Error('This photo is too detailed to compress safely. Please choose a smaller image.');
     }
 
@@ -987,49 +892,13 @@ const mainPlaylist = (() => {
       reader.onerror = () => reject(new Error('The compressed photo could not be prepared.'));
       reader.readAsDataURL(blob);
     });
-    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 70000) {
+    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 55000) {
       throw new Error('The compressed photo is still too large. Please choose another image.');
     }
     return dataUrl;
   }
 
-  function chooseLessonCover(videoId) {
-    if (!isAdmin || !db) {
-      notify('Only the verified site administrator can change lesson photos.');
-      return;
-    }
-    selectedCoverVideoId = videoId;
-    els.coverPhotoInput.value = '';
-    els.coverPhotoInput.click();
-  }
-
-  async function saveSelectedLessonCover(file) {
-    const videoId = selectedCoverVideoId;
-    selectedCoverVideoId = null;
-    if (!file || !videoId) return;
-    if (!isAdmin || !db || !currentUser) {
-      notify('Only the verified site administrator can change lesson photos.');
-      return;
-    }
-    try {
-      const imageData = await compressLessonCover(file);
-      await setDoc(doc(db, 'lessonCovers', videoId), {
-        imageData,
-        updatedAt: serverTimestamp()
-      });
-      lessonCoverCache.set(videoId, imageData);
-      persistLessonCoverCache();
-      applyLessonCoverEverywhere(videoId, imageData);
-      notify('Lesson photo updated.');
-    } catch (error) {
-      console.error('Lesson photo save failed:', error);
-      notify(error?.message || 'Could not save this lesson photo. Check Firestore Rules.');
-    } finally {
-      els.coverPhotoInput.value = '';
-    }
-  }
-
-  function renderVideoCard(video, index) {
+  function renderVideoCard(video, index, sharedPlaylistCoverKey = '') {
     const teacher = video.teacher || 'Class resource';
     const teacherInitial = teacher.trim().charAt(0).toUpperCase() || 'G';
     const isSaved = saved.has(video.id);
@@ -1037,10 +906,10 @@ const mainPlaylist = (() => {
     const description = video.description || 'A class video to revisit whenever you are ready to study.';
     const dateLabel = formatDate(video.createdAt);
     const sourceBadge = video.isLocal ? '<span class="local-tag">LOCAL DRAFT</span>' : '';
-    const localDelete = isAdmin ? `<div class="card-admin-actions"><button class="change-cover-button" data-change-cover="${safeText(video.id)}" type="button">Change photo</button><button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button></div>` : '';
+    const localDelete = isAdmin ? `<div class="card-admin-actions"><button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button></div>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
-        ${thumbnailMarkup(video, index < 2)}
+        ${thumbnailMarkup(video, index < 2, sharedPlaylistCoverKey)}
         <span class="thumb-overlay"><span class="thumb-play">▶</span></span>
         <span class="video-top-badges"><span class="category-badge">${safeText(subject.toUpperCase())}</span><button class="bookmark-button ${isSaved ? 'saved' : ''}" data-save="${safeText(video.id)}" type="button" aria-label="${isSaved ? 'Remove saved video' : 'Save video'}" aria-pressed="${isSaved}">${isSaved ? '♥' : '♡'}</button></span>
         ${sourceBadge}
@@ -1118,34 +987,53 @@ const mainPlaylist = (() => {
   }
 
   function catalogCoverImageMarkup(key) {
-    return `<img class="catalog-cover-photo hidden" data-catalog-cover-key="${safeText(key)}" alt="" aria-hidden="true" decoding="async" />`;
+    // Render a session-cached playlist photo directly into the first HTML paint.
+    // This prevents the YouTube thumbnail from flashing briefly after refresh.
+    const cachedPhoto = catalogCoverCache.get(key);
+    const hasCachedPhoto = typeof cachedPhoto === 'string' && cachedPhoto.startsWith('data:image/jpeg;base64,');
+    const imageClass = hasCachedPhoto ? 'catalog-cover-photo' : 'catalog-cover-photo hidden';
+    const source = hasCachedPhoto ? `src="${safeText(cachedPhoto)}"` : '';
+    return `<img class="${imageClass}" data-catalog-cover-key="${safeText(key)}" ${source} alt="" aria-hidden="true" loading="eager" decoding="sync" fetchpriority="high" />`;
   }
 
   function persistCatalogCoverCache() {
     try {
       const recent = [...catalogCoverCache.entries()]
-        .filter(([, value]) => typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
+        .filter(([key, value]) => key.startsWith('playlist--') && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
         .slice(-18);
       sessionStorage.setItem('gns-catalog-cover-cache-v1', JSON.stringify(Object.fromEntries(recent)));
-    } catch (_) { /* Storage quota is not required for normal site operation. */ }
+    } catch (_) { /* Cache is optional; Firestore remains the permanent source. */ }
   }
 
-  function catalogCoverButtonMarkup(key, label = 'Add / change photo') {
-    if (!isAdmin) return '';
+  function rememberCatalogCover(key, imageData) {
+    // Move an updated photo to the newest position so it is not dropped from the small session cache.
+    catalogCoverCache.delete(key);
+    catalogCoverCache.set(key, imageData);
+    while (catalogCoverCache.size > 36) catalogCoverCache.delete(catalogCoverCache.keys().next().value);
+    if (typeof imageData === 'string' && imageData.startsWith('data:image/jpeg;base64,')) persistCatalogCoverCache();
+  }
+
+  function catalogCoverButtonMarkup(key, label = 'Add / change playlist photo') {
+    if (!isAdmin || !key.startsWith('playlist--')) return '';
     return `<div class="catalog-cover-admin-actions"><button class="change-cover-button" data-change-catalog-cover="${safeText(key)}" type="button">${safeText(label)}</button></div>`;
   }
 
   function applyCatalogCoverToImage(image, dataUrl) {
-    if (!image || !dataUrl || image.dataset.coverApplied === 'yes') return;
-    image.onload = () => {
-      const frame = image.closest('.playlist-catalog-preview, .playlist-route-cover-frame, .library-cover-frame');
-      frame?.querySelectorAll('.lesson-cover-photo, .youtube-thumbnail, .fallback-art, .catalog-cover-placeholder')
-        .forEach((node) => node.classList.add('hidden'));
-      image.classList.remove('hidden');
-      image.dataset.coverApplied = 'yes';
+    if (!image || !dataUrl) return;
+    if (image.dataset.coverValue === dataUrl && !image.classList.contains('hidden')) return;
+    const frame = image.closest('.playlist-catalog-preview, .video-thumbnail');
+    image.onerror = () => {
+      image.classList.add('hidden');
+      image.dataset.coverApplied = 'no';
+      frame?.querySelector('.youtube-thumbnail')?.classList.remove('hidden');
     };
-    image.onerror = () => image.classList.add('hidden');
-    image.src = dataUrl;
+    // Set and reveal the cached data URL immediately; avoid reassigning an identical src.
+    if (image.getAttribute('src') !== dataUrl) image.src = dataUrl;
+    image.dataset.coverApplied = 'yes';
+    image.dataset.coverValue = dataUrl;
+    image.classList.remove('hidden');
+    frame?.querySelectorAll('.youtube-thumbnail, .fallback-art, .catalog-cover-placeholder')
+      .forEach((node) => node.classList.add('hidden'));
   }
 
   function applyCatalogCoverEverywhere(key, dataUrl) {
@@ -1155,7 +1043,7 @@ const mainPlaylist = (() => {
   }
 
   async function loadCatalogCover(key) {
-    if (!db || !currentUser || !key) return null;
+    if (!db || !currentUser || !key || !key.startsWith('playlist--')) return null;
     if (catalogCoverCache.has(key)) return catalogCoverCache.get(key);
     if (catalogCoverRequests.has(key)) return catalogCoverRequests.get(key);
 
@@ -1163,11 +1051,11 @@ const mainPlaylist = (() => {
       try {
         const snapshot = await getDoc(doc(db, 'catalogCovers', key));
         const imageData = snapshot.exists() ? String(snapshot.data()?.imageData || '') : '';
-        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 70000
+        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 60000
           ? imageData
           : null;
-        catalogCoverCache.set(key, safeImage);
-        if (safeImage) { persistCatalogCoverCache(); applyCatalogCoverEverywhere(key, safeImage); }
+        rememberCatalogCover(key, safeImage);
+        if (safeImage) applyCatalogCoverEverywhere(key, safeImage);
         return safeImage;
       } catch (error) {
         console.warn('Could not load playlist cover:', key, error);
@@ -1191,21 +1079,24 @@ const mainPlaylist = (() => {
     : null;
 
   function observeCatalogCoverImages(root = document) {
-    if (!db || !currentUser || !root) return;
+    if (!root) return;
+    catalogCoverObserver?.disconnect();
     root.querySelectorAll('img[data-catalog-cover-key]').forEach((image) => {
       const key = image.dataset.catalogCoverKey;
+      if (!key.startsWith('playlist--')) return;
       if (catalogCoverCache.has(key)) {
         const cached = catalogCoverCache.get(key);
         if (cached) applyCatalogCoverToImage(image, cached);
         return;
       }
+      if (!db || !currentUser) return;
       if (catalogCoverObserver) catalogCoverObserver.observe(image);
       else loadCatalogCover(key);
     });
   }
 
   function chooseCatalogCover(key) {
-    if (!isAdmin || !db) {
+    if (!isAdmin || !db || !currentUser || !key?.startsWith('playlist--')) {
       notify('Only the verified site administrator can change playlist photos.');
       return;
     }
@@ -1214,24 +1105,42 @@ const mainPlaylist = (() => {
     els.catalogCoverInput.click();
   }
 
+  function friendlyPhotoSaveError(error) {
+    const code = String(error?.code || '').toLowerCase();
+    if (code.includes('permission-denied')) return 'Photo save blocked by Firebase Rules. Publish the firestore.rules file in Firebase Console, and check that the verified Admin email matches.';
+    if (code.includes('unauthenticated')) return 'Your Admin login expired. Sign out, sign in again, then save the photo.';
+    if (code.includes('unavailable') || code.includes('deadline-exceeded')) return 'Firebase could not be reached. Check the internet connection and try again.';
+    if (code.includes('resource-exhausted') || code.includes('invalid-argument')) return 'The photo is too large for the library. Choose another smaller photo.';
+    return error?.message || 'Photo could not be saved to Firebase. Check Firestore Rules and try again.';
+  }
+
   async function saveSelectedCatalogCover(file) {
     const key = selectedCatalogCoverKey;
     selectedCatalogCoverKey = null;
     if (!file || !key) return;
-    if (!isAdmin || !db || !currentUser) {
+    if (!isAdmin || !db || !currentUser || !key.startsWith('playlist--')) {
       notify('Only the verified site administrator can change playlist photos.');
       return;
     }
     try {
-      const imageData = await compressLessonCover(file);
-      await setDoc(doc(db, 'catalogCovers', key), { imageData, updatedAt: serverTimestamp() });
-      catalogCoverCache.set(key, imageData);
-      persistCatalogCoverCache();
-      applyCatalogCoverEverywhere(key, imageData);
-      notify('Playlist photo updated.');
+      const imageData = await compressPlaylistPhoto(file);
+      if (imageData.length > 60000) throw new Error('The compressed photo is too large. Choose a smaller photo.');
+      // Refresh the verified Admin token before attempting the write.
+      await currentUser.getIdToken(true);
+      const coverRef = doc(db, 'catalogCovers', key);
+      await setDoc(coverRef, { imageData, updatedAt: serverTimestamp() });
+      // Confirm that Firestore has committed the exact bytes before showing success.
+      const confirmed = await getDocFromServer(coverRef);
+      const savedImage = confirmed.exists() ? String(confirmed.data()?.imageData || '') : '';
+      if (!confirmed.exists() || savedImage !== imageData) {
+        throw new Error('Firebase did not return the saved photo. Please try again.');
+      }
+      rememberCatalogCover(key, savedImage);
+      applyCatalogCoverEverywhere(key, savedImage);
+      notify('Playlist photo saved successfully. It will be used for every lesson in this playlist.');
     } catch (error) {
       console.error('Playlist cover save failed:', error);
-      notify(error?.message || 'Could not save this playlist photo. Check Firestore Rules.');
+      notify(friendlyPhotoSaveError(error));
     } finally {
       els.catalogCoverInput.value = '';
     }
@@ -1349,7 +1258,6 @@ const mainName = (() => {
       : main.name;
 
     const newest = main.items[0];
-    const coverKey = catalogCoverKey('main-playlist', main.subject, main.name);
 
     return `
       <article class="playlist-catalog-card">
@@ -1360,7 +1268,6 @@ const mainName = (() => {
           aria-label="Open ${safeText(title)}"
         >
           ${newest ? thumbnailMarkup(newest, index < 2) : ''}
-          ${catalogCoverImageMarkup(coverKey)}
           <span class="playlist-catalog-preview-overlay">View playlists ↗</span>
         </button>
 
@@ -1379,7 +1286,6 @@ const mainName = (() => {
               type="button"
             >View playlists ↗</button>
           </div>
-          ${catalogCoverButtonMarkup(coverKey, 'Add / change main playlist photo')}
         </div>
       </article>
     `;
@@ -1398,8 +1304,7 @@ const mainName = (() => {
               type="button"
               aria-label="Open ${safeText(lesson.name)}"
             >
-              ${newest ? thumbnailMarkup(newest, index < 2) : ''}
-              ${catalogCoverImageMarkup(coverKey)}
+              ${newest ? thumbnailMarkup(newest, index < 2, coverKey) : ''}
               <span class="playlist-catalog-preview-overlay">View videos ↗</span>
             </button>
 
@@ -1442,30 +1347,25 @@ const mainName = (() => {
     <section class="playlist-route-page" aria-label="Main playlist contents">
       <a class="playlist-route-back" href="library.html">← Back to Library</a>
       <header class="playlist-route-header">
-        <div class="playlist-route-cover-frame">
-          <span class="catalog-cover-placeholder">MAIN PLAYLIST</span>
-          ${catalogCoverImageMarkup(catalogCoverKey('main-playlist', activeCategory.subject, activeCategory.name))}
-        </div>
         <div class="playlist-route-heading-copy">
           <span class="playlist-eyebrow">MAIN PLAYLIST · ${safeText(activeCategory.subject)}</span>
           <h1>${safeText(activeCategory.name)}</h1>
           <p>Choose a lesson playlist to view its videos.</p>
           <span class="playlist-route-count">${activeCategory.lessons.length} playlists</span>
-          ${catalogCoverButtonMarkup(catalogCoverKey('main-playlist', activeCategory.subject, activeCategory.name), 'Change main playlist photo')}
         </div>
       </header>
       <div class="playlist-catalog-grid">${lessonCards}</div>
     </section>
   ` : '';
 
+  const activePlaylistCoverKey = activeCategory && activeLesson
+    ? catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name)
+    : '';
+
   const lessonPage = activeLesson ? `
     <section class="playlist-route-page" aria-label="Lesson playlist videos">
       <a class="playlist-route-back" href="${routeUrl('main-playlist', { category: activeCategory.key, subject: selectedSubject })}">← Back to Main Playlist</a>
       <header class="playlist-route-header">
-        <div class="playlist-route-cover-frame">
-          <span class="catalog-cover-placeholder">PLAYLIST</span>
-          ${catalogCoverImageMarkup(catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name))}
-        </div>
         <div class="playlist-route-heading-copy">
           <span class="playlist-eyebrow">${safeText(activeCategory.subject)} · PLAYLIST</span>
           <h1>${safeText(activeLesson.name)}</h1>
@@ -1475,7 +1375,7 @@ const mainName = (() => {
         </div>
       </header>
       <div class="playlist-view-grid">
-        ${activeLesson.items.map((video, index) => renderVideoCard(video, index)).join('')}
+        ${activeLesson.items.map((video, index) => renderVideoCard(video, index, activePlaylistCoverKey)).join('')}
       </div>
     </section>
   ` : '';
@@ -1527,7 +1427,6 @@ const mainName = (() => {
     els.statSubjects.textContent = String(displayedSubjectCount);
     els.statSaved.textContent = String(displayedSavedCount);
     els.videoGrid.innerHTML = renderPlaylistGroups(filtered);
-    observeLessonCoverImages(els.videoGrid);
     observeCatalogCoverImages(document);
 
     const libraryRoute = pageRoute === 'library' || pageRoute === 'subjects';
@@ -1558,6 +1457,13 @@ const mainName = (() => {
     const lockedCount = all.length - unlockedCount;
     const visibleCollectionCount = selectedSubject === 'locked' ? lockedCount : unlockedCount;
     const isPlaylistRoute = pageRoute === 'main-playlist' || pageRoute === 'playlist';
+    if (libraryRoute && noVideosAtAll && !hasConfirmedVideoSource && !videoSourceLoadError) {
+      els.videoGrid.innerHTML = '<div class="route-skeleton-grid library-skeleton-grid" aria-hidden="true"><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span></div>';
+      els.videoGrid.classList.remove('hidden');
+      els.emptyState.classList.add('hidden');
+      els.resultsLabel.textContent = 'Loading lessons…';
+      return;
+    }
     if (isPlaylistRoute) {
       // These are real pages, so keep the route content visible while data loads.
       els.videoGrid.classList.remove('hidden');
@@ -1902,18 +1808,6 @@ const mainName = (() => {
       }
     }
 
-    let coverImageData = '';
-    const coverFile = form.get('coverPhoto');
-    if (coverFile instanceof File && coverFile.size) {
-      try {
-        coverImageData = await compressLessonCover(coverFile);
-      } catch (error) {
-        els.formError.textContent = error?.message || 'Could not process the lesson photo.';
-        els.formError.classList.remove('hidden');
-        return;
-      }
-    }
-
     const videoData = {
       id: makeId(), title: form.get('title'), subject: form.get('subject'), mainPlaylist: form.get('mainPlaylist'), playlist: form.get('playlist'), teacher: form.get('teacher'),
       url, description: form.get('description'), createdAt: Date.now()
@@ -1929,9 +1823,6 @@ const mainName = (() => {
     try {
       const batch = writeBatch(db);
       batch.set(doc(db, 'videos', next.id), next);
-      if (coverImageData) {
-        batch.set(doc(db, 'lessonCovers', next.id), { imageData: coverImageData, updatedAt: serverTimestamp() });
-      }
       await batch.commit();
       selectedSubject = next.subject;
       onlySaved = false;
@@ -1986,7 +1877,6 @@ const mainName = (() => {
       batch.delete(doc(db, 'videos', id));
       batch.delete(doc(db, 'lessonCovers', id));
       await batch.commit();
-      lessonCoverCache.delete(id);
       saved.delete(id); storeSaved();
       notify('Video removed from the shared library.');
     } catch (error) {
@@ -2311,22 +2201,12 @@ els.filters.addEventListener('click', (event) => {
 
   render();
 });
-  document.getElementById('changeLibraryCoverButton')?.addEventListener('click', () => {
-    chooseCatalogCover('library--main');
-  });
   els.videoGrid.addEventListener('click', (event) => {
 const changeCatalogCoverButton = event.target.closest('[data-change-catalog-cover]');
 if (changeCatalogCoverButton) {
   event.preventDefault();
   event.stopPropagation();
   chooseCatalogCover(changeCatalogCoverButton.dataset.changeCatalogCover);
-  return;
-}
-const changeCoverButton = event.target.closest('[data-change-cover]');
-if (changeCoverButton) {
-  event.preventDefault();
-  event.stopPropagation();
-  chooseLessonCover(changeCoverButton.dataset.changeCover);
   return;
 }
 const openMain = event.target.closest('[data-open-main-category]');
@@ -2382,7 +2262,6 @@ if (playButton) {
     goToRoute('library', { subject });
   }));
   els.importFile.addEventListener('change', () => importLibraryFile(els.importFile.files?.[0]));
-  els.coverPhotoInput.addEventListener('change', () => saveSelectedLessonCover(els.coverPhotoInput.files?.[0]));
   els.catalogCoverInput.addEventListener('change', () => saveSelectedCatalogCover(els.catalogCoverInput.files?.[0]));
 
   // On mobile browsers, a page restored from the back-forward cache can retain

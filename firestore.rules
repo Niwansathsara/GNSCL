@@ -90,8 +90,8 @@ service cloud.firestore {
       allow delete: if isSiteAdmin();
     }
 
-    // Main Playlist and Playlist cover photos are separate from video records.
-    // Photos are fetched only when their cards or page headers approach the viewport.
+    // Playlist cover photos are separate from video records.
+    // One photo is shared by every lesson card in that playlist and lazy-loaded.
     match /catalogCovers/{coverId} {
       allow read: if request.auth != null;
       allow create, update: if isSiteAdmin()

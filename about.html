@@ -134,15 +134,7 @@
     <section class="library-section wrap page-view-hidden" id="library" aria-labelledby="library-title">
       <div class="section-heading library-section-heading">
         <div><div class="eyebrow section-eyebrow">THE COLLECTION</div><h2 id="library-title">Class video library<span class="heading-period">.</span></h2><p class="section-subtitle">Find a lesson, revisit a topic or save a video for your next study session.</p></div>
-        <div class="library-heading-actions">
-          <div class="library-cover-admin-wrap">
-            <div class="library-cover-frame">
-              <span class="catalog-cover-placeholder">LIBRARY</span>
-              <img class="catalog-cover-photo hidden" data-catalog-cover-key="library--main" alt="" aria-hidden="true" decoding="async" />
-            </div>
-            <button class="change-cover-button hidden" id="changeLibraryCoverButton" data-admin-only data-change-catalog-cover="library--main" type="button">Change library photo</button>
-          </div>
-          <button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+        <div class="library-heading-actions"><button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
         </div>
       </div>
       <div class="library-toolbar">
@@ -152,7 +144,7 @@
       <div class="filter-row" id="subjectFilters" aria-label="Filter by subject"><button class="filter-chip active" data-subject="all" type="button">All videos <span id="allCount">0</span></button></div>
       <div class="result-line"><span id="resultsLabel">Getting your library ready…</span><button class="text-button hidden" id="clearFilters" type="button">Clear filters <span>×</span></button></div>
       <div class="video-grid" id="videoGrid" aria-live="polite"></div>
-      <div class="empty-state" id="emptyState">
+      <div class="empty-state hidden" id="emptyState">
         <div class="empty-illustration"><div class="empty-circle circle-one"></div><div class="empty-circle circle-two"></div><div class="empty-video"><span>▶</span></div><div class="empty-spark">✦</div></div>
         <h3>Your next great lesson starts here.</h3>
         <p>No class videos have been added yet. Paste a YouTube lesson link to begin building your library.</p>
@@ -307,7 +299,6 @@
   Use the same playlist name for every video in this lesson.
 </p> <div class="form-row"><div><label class="field-label" for="videoSubject">Subject <span>*</span></label><select class="form-control" id="videoSubject" name="subject" required><option value="" disabled selected>Choose subject</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Combined Maths</option><option>ICT</option><option>English</option><option>Other</option></select></div><div><label class="field-label" for="videoTeacher">Teacher / class <small>optional</small></label><input class="form-control" id="videoTeacher" name="teacher" type="text" placeholder="e.g. Sir's revision class" maxlength="80" /></div></div>
         <label class="field-label" for="videoUrl">YouTube video link <span>*</span></label><div class="input-with-icon"><span>↗</span><input class="form-control" id="videoUrl" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required /></div><p class="field-hint">Use a public or unlisted link that viewers are allowed to access. Private videos will not play for everyone.</p>
-        <label class="field-label" for="videoCoverPhoto">Lesson photo <small>optional</small></label><input class="form-control lesson-photo-input" id="videoCoverPhoto" name="coverPhoto" type="file" accept="image/jpeg,image/png,image/webp" /><p class="field-hint">Photos are resized and compressed, then loaded only when lesson cards appear on screen.</p>
         <label class="field-label" for="videoPassword">Video viewing password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoPassword" name="videoPassword" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="Set a password for this lesson" /><button class="password-toggle-btn" id="toggleVideoPassword" type="button" aria-controls="videoPassword" aria-pressed="false">Show</button></div><p class="field-hint">Students must enter this password before the lesson opens. Use a password you can safely share with your class.</p>
         <label class="field-label" for="videoDescription">Short note <small>optional</small></label><textarea class="form-control textarea" id="videoDescription" name="description" rows="2" maxlength="180" placeholder="What will students learn in this video?"></textarea>
         <div class="form-consent"><span class="consent-icon">✓</span><p>I have permission to share this video link with the intended audience.</p></div>
@@ -324,7 +315,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-check">✓</span><span id="toastText">Done</span></div>
   <input class="hidden" type="file" id="importFile" accept="application/json,.json" />
-  <input class="hidden" type="file" id="coverPhotoInput" accept="image/jpeg,image/png,image/webp" aria-label="Choose a lesson cover photo" />
   <input class="hidden" type="file" id="catalogCoverInput" accept="image/jpeg,image/png,image/webp" aria-label="Choose a playlist cover photo" />
   <div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
     <section class="modal-panel user-auth-panel" role="dialog" aria-modal="true" aria-labelledby="userAuthTitle">

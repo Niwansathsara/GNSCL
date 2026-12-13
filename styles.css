@@ -2894,9 +2894,8 @@ body[data-page-route="watch"] .player-frame-wrap {
 
 
 /* Performance-friendly lesson cover photos and silent playlist placeholders. */
-.video-thumbnail > img.lesson-cover-photo,
+.video-thumbnail > img.catalog-cover-photo,
 .video-thumbnail > img.youtube-thumbnail,
-.playlist-catalog-preview > img.lesson-cover-photo,
 .playlist-catalog-preview > img.youtube-thumbnail {
   position: absolute;
   inset: 0;
@@ -2907,7 +2906,6 @@ body[data-page-route="watch"] .player-frame-wrap {
 .card-admin-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
 .change-cover-button { border: 0; background: transparent; color: #5270db; padding: 3px 0; font-size: 10px; font-weight: 800; }
 .change-cover-button:hover { color: #273fb4; text-decoration: underline; }
-.lesson-photo-input { padding: 9px 10px; font-size: 11px; }
 .route-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(1160px, 100%); margin: 16px auto; }
 .route-skeleton-card { display: block; height: 220px; border: 1px solid #edf0f7; border-radius: 16px; background: linear-gradient(100deg, #f2f4fa 20%, #fafbfe 38%, #f2f4fa 56%); background-size: 220% 100%; animation: route-skeleton-shimmer 1.25s ease-in-out infinite; }
 @keyframes route-skeleton-shimmer { to { background-position-x: -220%; } }
@@ -2916,8 +2914,7 @@ body[data-page-route="watch"] .player-frame-wrap {
 
 
 /* Playlist cover photos: lazy-loaded, compressed images layered over existing thumbnails. */
-.playlist-catalog-preview > img.catalog-cover-photo,
-.playlist-route-cover-frame > img.catalog-cover-photo {
+.playlist-catalog-preview > img.catalog-cover-photo {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -2927,49 +2924,17 @@ body[data-page-route="watch"] .player-frame-wrap {
   object-fit: cover;
 }
 .catalog-cover-admin-actions { margin-top: 7px; }
-.playlist-route-header {
-  display: grid;
-  grid-template-columns: minmax(170px, 260px) minmax(0, 1fr);
-  align-items: center;
-  gap: 22px;
-}
-.playlist-route-cover-frame {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #25345b, #788ce4);
-  box-shadow: 0 12px 32px rgba(20, 35, 75, .12);
-}
-.catalog-cover-placeholder {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: rgba(255,255,255,.85);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 2px;
-}
+.playlist-route-header { display: block; }
 .playlist-route-heading-copy { min-width: 0; }
-@media (max-width: 640px) {
-  .playlist-route-header { grid-template-columns: 1fr; gap: 14px; }
-  .playlist-route-cover-frame { max-width: 100%; aspect-ratio: 16 / 7; }
-}
 .playlist-catalog-preview-overlay { z-index: 3; }
 
 
-/* Library hero cover: a single small compressed image, lazy-loaded like the other covers. */
-.library-section-heading { align-items: center; }
-.library-heading-actions { display: flex; align-items: center; gap: 16px; flex: none; }
-.library-cover-admin-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.library-cover-frame { position: relative; width: 112px; height: 68px; overflow: hidden; border-radius: 12px; background: linear-gradient(135deg, #25345b, #788ce4); box-shadow: 0 8px 22px rgba(20,35,75,.10); }
-.library-cover-frame .catalog-cover-placeholder { font-size: 9px; letter-spacing: 1.5px; }
-.library-cover-frame > img.catalog-cover-photo { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; object-fit: cover; }
-.library-cover-admin-wrap .change-cover-button { padding: 5px 8px; font-size: 9px; }
-@media (max-width: 760px) {
-  .library-section-heading { align-items: flex-start; flex-wrap: wrap; }
-  .library-heading-actions { width: 100%; justify-content: space-between; margin-top: 4px; }
-  .library-cover-frame { width: 96px; height: 58px; }
-}
+
+/* Shared playlist photo is reused as the thumbnail for every lesson in that playlist. */
+.video-thumbnail > img.catalog-cover-photo { position:absolute; inset:0; z-index:1; display:block; width:100%; height:100%; object-fit:cover; }
+.video-thumbnail > img.youtube-thumbnail { z-index:0; }
+
+/* Keep playlist images clipped inside their thumbnail; cached images are rendered on first paint. */
+.video-thumbnail { position: relative; overflow: hidden; isolation: isolate; }
+.video-thumbnail > img.catalog-cover-photo { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; }
+.video-thumbnail > img.youtube-thumbnail { z-index: 1; }
