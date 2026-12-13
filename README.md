@@ -35,7 +35,7 @@ Playlist, video, and subject identifiers are passed using URL query parameters. 
 
 Upload the HTML, CSS, JavaScript, and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
 
-Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` is intentionally not included, so an existing public JSON catalogue cannot be overwritten by an empty file.
+Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` remains as the optional static fallback when Firebase is not configured; when Firebase is configured, Firestore is the shared source of truth.
 
 
 ## Mobile layout and scrolling refinement
@@ -69,3 +69,13 @@ This update also polishes the Home hero tagline, changes the Home/reveal entranc
 ## December 2026 navigation / player / lesson photo update
 
 See `UPDATE-REPORT-SI.txt` for the Sinhala change report and deployment steps. This version waits for the initial Firebase auth state before protected navigation, avoids loading the full video collection on pages that do not need it (except the verified admin Home view, which maintains the public count summary), hides the outbound YouTube link from non-admin users, and lazy-loads compressed lesson cover photos from the separate `lessonCovers` collection. **Publish the included `firestore.rules` in Firebase Console** before using lesson photo uploads.
+
+
+## Login persistence and playlist cover photos
+
+See `UPDATE-REPORT-SI.txt` for the Sinhala report and deployment steps. Firebase local persistence is explicitly enabled; Main Playlist and Playlist cover images are stored separately in `catalogCovers`, while individual lesson images remain in `lessonCovers`. Photos are compressed and lazy-loaded. **Publish the included `firestore.rules` before using photo uploads.**
+
+
+## Latest: Library photos, login persistence and loading fix (13 December 2026)
+
+The latest update adds a separate Library cover, individual Main Playlist / Playlist / Lesson photos, Firebase browser-local login persistence, a small session cache for compressed photos and lessons, lazy loading, and a skeleton state while the first server-confirmed Library snapshot arrives. Read `UPDATE-REPORT-SI.txt` and `COVER-PHOTO-SETUP-SI.txt`. **Publish the included `firestore.rules` in Firebase Console before photo uploads.**

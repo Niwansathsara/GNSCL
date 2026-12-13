@@ -90,6 +90,20 @@ service cloud.firestore {
       allow delete: if isSiteAdmin();
     }
 
+    // Main Playlist and Playlist cover photos are separate from video records.
+    // Photos are fetched only when their cards or page headers approach the viewport.
+    match /catalogCovers/{coverId} {
+      allow read: if request.auth != null;
+      allow create, update: if isSiteAdmin()
+        && request.resource.data.keys().hasOnly(['imageData', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['imageData', 'updatedAt'])
+        && request.resource.data.imageData is string
+        && request.resource.data.imageData.size() <= 70000
+        && request.resource.data.imageData.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSiteAdmin();
+    }
+
     // Public homepage summary: exposes only aggregate counts, never video details or user information.
     match /publicStats/{statsId} {
       allow read: if statsId == 'library';

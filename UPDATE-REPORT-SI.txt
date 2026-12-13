@@ -1,33 +1,52 @@
-GNS CLASS LIBRARY — NAVIGATION, PLAYER, PHOTO & SPEED UPDATE
+GNS CLASS LIBRARY — PHOTO, LOGIN & SPEED UPDATE
+Date: 2026-12-13
 
-මෙම update එකෙන් සකස් කළ දේ
+මෙම update එකේ ප්‍රධාන වෙනස්කම්
 
-1. Login / page navigation
-- Browser එකේ Firebase login state එක මුලින් restore වනතුරු Library / Subjects navigation එක තීරණය නොකරයි. ඒ නිසා page එකෙන් page එකට යද්දී login state එක තවම load නොවූ නිසා වැරදි ලෙස Login page එකට යාමේ race condition එක අඩු කරයි.
-- Shared lesson session cache එක පැය 24ක් තබා ගනී.
-- Lesson data අවශ්‍ය page වල පමණක් Firestore video listener එක ආරම්භ කරයි. About / Login / Add Video වැනි page වල අනවශ්‍ය full video collection request එකක් නොයවයි. Home page එකේ public count listener එක පමණක් සාමාන්‍ය users සඳහා යොදයි; verified admin Home view එකට public aggregate counts යාවත්කාලීන කිරීමට අවශ්‍ය video listener එකත් පවතී.
+1. Login එක එක් වරක් පමණක්
+- Firebase browserLocalPersistence පැහැදිලිව සකසා ඇත.
+- එකම browser profile එකේ, එකම website domain එක යටතේ sign in වූ පසු Library / Main Playlist / Playlist / Watch / Add Video වැනි වෙනත් HTML pages වෙත ගියත් login state එක පවතී.
+- Protected page guard එක ක්‍රියාත්මක වීමට පෙර Firebase විසින් කලින් login state එක restore කරන තුරු බලා සිටී.
+- User විසින් Sign out කළොත් හෝ browser storage/site data මකා දැමුවොත් නැවත login විය හැකියි. වෙනත් device/browser profile එකකට login state එක ස්වයංක්‍රීයව යන්නේ නැහැ.
 
-2. YouTube link access
-- Player එකට යටින් ඇති “Open on YouTube” link එක verified admin email එකෙන් sign in වූ විට පමණක් පෙන්වයි. Admin email එක firebase-config.js හි දැනට ඇති adminEmail setting එකයි.
-- සාමාන්‍ය signed-in members සඳහා iframe එකෙන් pop-up / top-level navigation ඉඩ නොදෙන sandbox restrictions යොදයි. Clipboard / Web Share browser permissions ද ඔවුන්ට ලබා නොදේ.
-- YouTube iframe එක YouTube විසින්ම පාලනය කරන නිසා එහි ඇතුළත සියලුම logo / share UI හෝ same-frame navigation එක 100% ඉවත් කිරීමට website එකට සහතික කළ නොහැක.
+2. Photo දාන්න පුළුවන් ස්ථාන
+- Library page heading/cover එකට වෙනම photo එකක්.
+- Library එකේ Main Playlist cards එකින් එකට වෙනම photo.
+- Main Playlist page එකේ header එකටත් එම Main Playlist photo එක.
+- Main Playlist ඇතුළේ Playlist cards එකින් එකට වෙනම photo.
+- Playlist page header එකටත් එම Playlist photo එක.
+- එක් එක් Lesson/Video card එකට වෙනම photo. Add Video කරන අවස්ථාවේම photo එකක් දාන්නත්, පසුව Change photo මඟින් වෙනස් කරන්නත් පුළුවන්.
+- Photo දාන්න/වෙනස් කරන්න පුළුවන් verified Admin account එකට පමණයි. සාමාන්‍ය usersලාට photos බැලිය හැකියි.
 
-3. Lesson photos
-- අලුත් lesson එකක් add කරන විට optional photo එකක් තෝරාගත හැක.
-- දැනට තිබෙන lesson card එකක Admin account එකට පමණක් “Change photo” බොත්තම පෙනේ.
-- Photo එක browser එකේ JPEG ලෙස උපරිම 800px දිග පැත්තකට resize කර, ආසන්න වශයෙන් 46KB ට අඩු කර upload කරයි.
-- Photos වෙනම lessonCovers collection එකක තබයි; videos collection එක විශාල base64 images වලින් පුරවන්නේ නැත. Screen එකට ළං වූ cards වලට පමණක් cover documents load කරයි.
-- YouTube thumbnail එක custom photo නොමැති විට fallback ලෙස දිගටම පෙන්වයි.
+3. Photo speed / storage
+- JPG, PNG, WEBP photos browser එකේදීම JPEG බවට compress කරයි. දිග පැත්ත උපරිම 800px සහ file එක ආසන්න වශයෙන් 50KB ට අඩු වේ.
+- Lesson photos `lessonCovers` Firestore collection එකේද, Library / Main Playlist / Playlist cover photos `catalogCovers` collection එකේද වෙනම තබයි. ඒ නිසා videos collection එකට image base64 එකතු නොවේ.
+- සියලුම photos එකවර download නොකර, card/header එක තිරයට ළං වූ විට පමණක් lazy-load කරයි.
+- දැනටමත් download කළ compressed photos ටිකක් sessionStorage තුළ කුඩා cache එකක තබා එකම browser tab session එකේ වෙනත් HTML page එකකට යන විට නැවත භාවිත කරයි.
+- Photo එකක් නැත්නම් YouTube thumbnail හෝ පෙර තිබෙන placeholder එක පෙන්වයි.
 
-4. Lesson loading / performance
-- “Loading your lessons” text සහ එය පෙන්වීමට තිබූ 900ms timer එක ඉවත් කර ඇත. Cold load එකකදී text වෙනුවට සැහැල්ලු skeleton cards පමණක් පෙනේ; session cache තිබේ නම් lessons වහාම render වේ.
-- Lesson photo read එක lazy-load / IntersectionObserver භාවිත කරයි.
+4. Library එකේ "No lessons published yet" පණිවිඩය කලින් පෙනීම
+- Firestore හි පළමු empty local-cache snapshot එක සැබෑ empty library එකක් ලෙස නොසලකයි.
+- Server එකෙන් authoritative snapshot එක ලැබෙන තුරු empty-state message එක වෙනුවට skeleton cards පෙන්වයි.
+- Server එකෙන් library එක ඇත්තටම හිස් බව තහවුරු වූ පසුව පමණක් "No lessons published yet" message එක පෙන්වයි.
+- පරණ session cache එකේ lessons තිබේ නම් ඒවා මුලින්ම පෙන්වා Firestore එකෙන් පසුබිමේ update කරයි.
 
-INSTALL — වැදගත්
-1. ZIP එක Extract කර website files සියල්ල GNSCL GitHub repository root එකට Replace කර Commit කරන්න.
-2. Firebase Console → Firestore Database → Rules වෙත ගොස් මේ ZIP එකේ firestore.rules සම්පූර්ණයෙන් paste කර Publish කරන්න. අලුත් lessonCovers collection එකට rules deploy නොකළහොත් photo save/read වැඩ නොකරයි.
-3. Deploy සාර්ථක වූ පසු browser එකේ Ctrl+F5 කරන්න. Admin account එකෙන් අලුත් lesson photo එකක් upload කරත්, පරණ lesson එකකට Change photo කරත් පරීක්ෂා කරන්න.
+5. Playlist / page loading performance
+- Lessons data අවශ්‍ය පිටුවල පමණක් Firestore videos listener එක ආරම්භ කරයි.
+- Lesson list එකට අදාළ නොවන page වලදී සම්පූර්ණ videos collection එක අනවශ්‍ය ලෙස load නොකරයි.
+- Main Playlist / Playlist / Library initial load වල දිගු text loader වෙනුවට skeleton loading පෙන්වයි.
+- Session lesson cache එක පැය 24ක් දක්වා භාවිත කරයි; Firestore server snapshot එක authoritative වන අතර cache එක පසුව update වේ.
+- YouTube player iframe එක user lesson එකක් open කරන තුරු initialize නොවේ.
 
-TEST LIMITATIONS
-- JavaScript syntax, HTML structure සහ ZIP archive integrity static ලෙස පරීක්ෂා කළ හැක. මෙතැනින් ඔබගේ live Firebase authentication / Firestore Rules / YouTube playback session එකට login වී end-to-end පරීක්ෂා කළ නොහැක.
-- Admin email access එක firebase-config.js හි adminEmail සහ Firestore Rules හි email එක එකම verified account එක විය යුතුය.
+INSTALL — Photo upload වැඩ කිරීමට අනිවාර්යයි
+1. ZIP එක Extract කර website files සියල්ල GitHub repository root එකට upload කර පැරණි files Replace කරන්න. GitHub Actions deploy එක complete වන තුරු බලා සිටින්න.
+2. Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ `firestore.rules` file එකේ සම්පූර්ණ code එක paste කර Publish කරන්න. `lessonCovers` සහ `catalogCovers` rules publish නොකළොත් photo save/read නොවේ.
+3. `firebase-config.js` සහ Firestore Rules දෙකේ Admin email එක එකම verified email එක විය යුතුයි. මේ build එකේ දැනට තිබෙන Admin email එක වෙනස් කර නැත.
+4. Firebase Authentication → Settings → Authorized domains තුළ website domain එක ඇතුළත් බව තහවුරු කරන්න.
+5. GitHub Pages deploy වූ පසු website එක Ctrl + F5 මඟින් refresh කරන්න. Login persistence එක එකම browser profile + එකම domain තුළ ක්‍රියා කරයි.
+6. Admin account එකෙන් Library / Main Playlist / Playlist / Lesson card photo buttons භාවිත කරන්න. Photo එකක් save කළ පසු refresh කර පරීක්ෂා කරන්න.
+
+TESTING / LIMITATIONS
+- JavaScript syntax checks, 10 HTML pages, duplicate IDs, photo input/button wiring, Firestore rules structure සහ ZIP integrity static ලෙස පරීක්ෂා කර ඇත.
+- මෙතැනින් ඔබගේ live Firebase account එකට sign in වී end-to-end upload, actual device performance, internet speed හෝ Firestore Rules deployment පරීක්ෂා කළ නොහැක.
+- Page-to-page login persistence සඳහා browser එකේ cookies/site storage enable වී තිබිය යුතු අතර, pages එකම domain එකෙන් serve විය යුතුය.

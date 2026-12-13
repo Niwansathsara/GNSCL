@@ -132,9 +132,18 @@
     </section>
 
     <section class="library-section wrap page-view-hidden" id="library" aria-labelledby="library-title">
-      <div class="section-heading">
+      <div class="section-heading library-section-heading">
         <div><div class="eyebrow section-eyebrow">THE COLLECTION</div><h2 id="library-title">Class video library<span class="heading-period">.</span></h2><p class="section-subtitle">Find a lesson, revisit a topic or save a video for your next study session.</p></div>
-        <button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+        <div class="library-heading-actions">
+          <div class="library-cover-admin-wrap">
+            <div class="library-cover-frame">
+              <span class="catalog-cover-placeholder">LIBRARY</span>
+              <img class="catalog-cover-photo hidden" data-catalog-cover-key="library--main" alt="" aria-hidden="true" decoding="async" />
+            </div>
+            <button class="change-cover-button hidden" id="changeLibraryCoverButton" data-admin-only data-change-catalog-cover="library--main" type="button">Change library photo</button>
+          </div>
+          <button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+        </div>
       </div>
       <div class="library-toolbar">
         <label class="search-box" for="searchInput"><span class="search-symbol" aria-hidden="true"></span><input id="searchInput" type="search" placeholder="Search topics, teachers, subjects…" autocomplete="off" /><kbd>⌕</kbd></label>
@@ -316,6 +325,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-check">✓</span><span id="toastText">Done</span></div>
   <input class="hidden" type="file" id="importFile" accept="application/json,.json" />
   <input class="hidden" type="file" id="coverPhotoInput" accept="image/jpeg,image/png,image/webp" aria-label="Choose a lesson cover photo" />
+  <input class="hidden" type="file" id="catalogCoverInput" accept="image/jpeg,image/png,image/webp" aria-label="Choose a playlist cover photo" />
   <div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
     <section class="modal-panel user-auth-panel" role="dialog" aria-modal="true" aria-labelledby="userAuthTitle">
       <div class="modal-head">

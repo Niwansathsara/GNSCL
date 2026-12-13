@@ -1,15 +1,20 @@
-GNS CLASS LIBRARY — LESSON COVER PHOTO SETUP
+GNS CLASS LIBRARY — PHOTO SETUP
 
-මෙම සටහනේ පැරණි implementation විස්තර වෙනුවට, දැනට ZIP එකේ ඇති නිවැරදි ක්‍රමය මෙන්න.
+Admin account එකෙන් පහත ස්ථානවල photo දාන්න/වෙනස් කරන්න පුළුවන්:
 
-1. Admin account එකෙන් Add Video page එකට ගොස් Lesson photo (optional) තෝරා අලුත් lesson එකක් publish කළ හැක.
-2. දැනට පළ කර ඇති lesson එකක photo එක වෙනස් කිරීමට Admin account එකෙන් එම lesson card එකේ Change photo බොත්තම භාවිත කරන්න.
-3. Photo JPEG බවට browser එකේදීම compress කර උපරිම 800px දිග පැත්තකට සහ ආසන්න වශයෙන් 50KB ට අඩු ප්‍රමාණයකට සකස් කරයි.
-4. Image data එක video document එකට ඇතුළත් නොකර වෙනම Firestore `lessonCovers/{videoId}` document එකක තබයි. Lesson cards තිරයට ළං වූ විට පමණක් ඒවා lazy-load කරයි.
-5. Custom photo එකක් නැතිනම් YouTube thumbnail එක fallback ලෙස පෙන්වයි.
+1. Library — Library heading අසල ඇති Change library photo.
+2. Main Playlist — Library එකේ Main Playlist card එකට Change main playlist photo.
+3. Playlist — Main Playlist page එකේ Playlist card එකට Change playlist photo.
+4. Lesson — Lesson/Video card එකේ Change photo. අලුත් video එකක් publish කරන වෙලාවේ Add Video form එකෙන්ම Lesson photo එකක් දාන්නත් පුළුවන්.
 
-අනිවාර්ය setup:
-- ZIP එකේ `firestore.rules` සම්පූර්ණයෙන් Firebase Console → Firestore Database → Rules වෙත deploy කර Publish කරන්න.
-- `firebase-config.js` සහ Firestore Rules දෙකේම site Admin ලෙස සකසා ඇති verified email එක එකම account එක විය යුතුය.
+Photo processing සහ speed:
+- JPEG / PNG / WEBP පමණයි.
+- Browser එකේදීම 800px දක්වා resize කර 50KB පමණට compress කරයි.
+- Images සියල්ල page load වෙද්දී එකවර download නොකර, card එක screen එකට ළං වූ විට පමණක් load කරයි.
+- දැනටමත් load කළ photos ටිකක් එකම browser tab session එකේ pages අතර නැවත භාවිත කරයි.
+- Photo එකක් නොමැතිනම් default YouTube thumbnail / placeholder එක පෙන්වයි.
 
-වැඩි විස්තර සහ install පියවර සඳහා `UPDATE-REPORT-SI.txt` බලන්න.
+Photo upload සඳහා අනිවාර්ය setup:
+- Firebase Console → Firestore Database → Rules වෙත ZIP එකේ `firestore.rules` file එක සම්පූර්ණයෙන් paste කර Publish කරන්න.
+- `firebase-config.js` සහ Firestore Rules දෙකේ Admin email එක එකම verified email එක විය යුතුයි.
+- Photo controls පෙන්වන්නේ verified Admin account එකට පමණයි.

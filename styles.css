@@ -2913,3 +2913,63 @@ body[data-page-route="watch"] .player-frame-wrap {
 @keyframes route-skeleton-shimmer { to { background-position-x: -220%; } }
 @media (max-width: 760px) { .route-skeleton-grid { grid-template-columns: 1fr; gap: 12px; } .route-skeleton-card { height: 150px; } }
 @media (prefers-reduced-motion: reduce) { .route-skeleton-card { animation: none; } }
+
+
+/* Playlist cover photos: lazy-loaded, compressed images layered over existing thumbnails. */
+.playlist-catalog-preview > img.catalog-cover-photo,
+.playlist-route-cover-frame > img.catalog-cover-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.catalog-cover-admin-actions { margin-top: 7px; }
+.playlist-route-header {
+  display: grid;
+  grid-template-columns: minmax(170px, 260px) minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+}
+.playlist-route-cover-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #25345b, #788ce4);
+  box-shadow: 0 12px 32px rgba(20, 35, 75, .12);
+}
+.catalog-cover-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255,255,255,.85);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+.playlist-route-heading-copy { min-width: 0; }
+@media (max-width: 640px) {
+  .playlist-route-header { grid-template-columns: 1fr; gap: 14px; }
+  .playlist-route-cover-frame { max-width: 100%; aspect-ratio: 16 / 7; }
+}
+.playlist-catalog-preview-overlay { z-index: 3; }
+
+
+/* Library hero cover: a single small compressed image, lazy-loaded like the other covers. */
+.library-section-heading { align-items: center; }
+.library-heading-actions { display: flex; align-items: center; gap: 16px; flex: none; }
+.library-cover-admin-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.library-cover-frame { position: relative; width: 112px; height: 68px; overflow: hidden; border-radius: 12px; background: linear-gradient(135deg, #25345b, #788ce4); box-shadow: 0 8px 22px rgba(20,35,75,.10); }
+.library-cover-frame .catalog-cover-placeholder { font-size: 9px; letter-spacing: 1.5px; }
+.library-cover-frame > img.catalog-cover-photo { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; object-fit: cover; }
+.library-cover-admin-wrap .change-cover-button { padding: 5px 8px; font-size: 9px; }
+@media (max-width: 760px) {
+  .library-section-heading { align-items: flex-start; flex-wrap: wrap; }
+  .library-heading-actions { width: 100%; justify-content: space-between; margin-top: 4px; }
+  .library-cover-frame { width: 96px; height: 58px; }
+}
