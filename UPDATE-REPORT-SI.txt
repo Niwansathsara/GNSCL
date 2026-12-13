@@ -1,35 +1,33 @@
-GNS CLASS LIBRARY — COVER PHOTO & EXPLORE BUTTON UPDATE
+GNS CLASS LIBRARY — NAVIGATION, PLAYER, PHOTO & SPEED UPDATE
 
-මෙම update එකට ඉල්ලූ වෙනස්කම් පමණක් එක් කර ඇත.
+මෙම update එකෙන් සකස් කළ දේ
 
-1. Video cover photo
-   - Add a video form එකේ එක් video එකකටම වෙනම photo එකක් තෝරාගත හැක.
-   - Photo එකක් නොදුන්නොත් පැරණි YouTube thumbnail එකම පෙන්වයි.
-   - එක් video එකකට තමන්ගේ cover photo එකක් තිබේ නම් එය අදාළ video එකේ thumbnail එකට යොදාගනී.
+1. Login / page navigation
+- Browser එකේ Firebase login state එක මුලින් restore වනතුරු Library / Subjects navigation එක තීරණය නොකරයි. ඒ නිසා page එකෙන් page එකට යද්දී login state එක තවම load නොවූ නිසා වැරදි ලෙස Login page එකට යාමේ race condition එක අඩු කරයි.
+- Shared lesson session cache එක පැය 24ක් තබා ගනී.
+- Lesson data අවශ්‍ය page වල පමණක් Firestore video listener එක ආරම්භ කරයි. About / Login / Add Video වැනි page වල අනවශ්‍ය full video collection request එකක් නොයවයි. Home page එකේ public count listener එක පමණක් සාමාන්‍ය users සඳහා යොදයි; verified admin Home view එකට public aggregate counts යාවත්කාලීන කිරීමට අවශ්‍ය video listener එකත් පවතී.
 
-2. Main Playlist photo
-   - Main Playlist එකට වෙනම photo එකක් තෝරාගත හැක.
-   - එම Main Playlist card එකේ photo එක ලෙස එය පෙන්වයි.
-   - එම group එකේ පසුව upload කරන videos වලින් photo එකක් අලුතින් ලබා නොදුන්නත් කලින් save කරපු Main Playlist photo එක පෙන්වයි.
+2. YouTube link access
+- Player එකට යටින් ඇති “Open on YouTube” link එක verified admin email එකෙන් sign in වූ විට පමණක් පෙන්වයි. Admin email එක firebase-config.js හි දැනට ඇති adminEmail setting එකයි.
+- සාමාන්‍ය signed-in members සඳහා iframe එකෙන් pop-up / top-level navigation ඉඩ නොදෙන sandbox restrictions යොදයි. Clipboard / Web Share browser permissions ද ඔවුන්ට ලබා නොදේ.
+- YouTube iframe එක YouTube විසින්ම පාලනය කරන නිසා එහි ඇතුළත සියලුම logo / share UI හෝ same-frame navigation එක 100% ඉවත් කිරීමට website එකට සහතික කළ නොහැක.
 
-3. Playlist photo
-   - Playlist එකකට වෙනම shared photo එකක් තෝරාගත හැක.
-   - එම Playlist card එකේ සහ එහි videos වල shared/default thumbnail එක ලෙස පෙන්වයි.
-   - එක් video එකකටම වෙනම cover එකක් ලබා දී ඇත්නම් එම video cover එක shared Playlist photo එකට වඩා ප්‍රමුඛ වේ.
+3. Lesson photos
+- අලුත් lesson එකක් add කරන විට optional photo එකක් තෝරාගත හැක.
+- දැනට තිබෙන lesson card එකක Admin account එකට පමණක් “Change photo” බොත්තම පෙනේ.
+- Photo එක browser එකේ JPEG ලෙස උපරිම 800px දිග පැත්තකට resize කර, ආසන්න වශයෙන් 46KB ට අඩු කර upload කරයි.
+- Photos වෙනම lessonCovers collection එකක තබයි; videos collection එක විශාල base64 images වලින් පුරවන්නේ නැත. Screen එකට ළං වූ cards වලට පමණක් cover documents load කරයි.
+- YouTube thumbnail එක custom photo නොමැති විට fallback ලෙස දිගටම පෙන්වයි.
 
-4. Explore the library
-   - Explore the library button එක දැන් Main Playlist page එකට යයි.
-   - සාමාන්‍ය top navigation Library link එක වෙනස් කර නැත.
+4. Lesson loading / performance
+- “Loading your lessons” text සහ එය පෙන්වීමට තිබූ 900ms timer එක ඉවත් කර ඇත. Cold load එකකදී text වෙනුවට සැහැල්ලු skeleton cards පමණක් පෙනේ; session cache තිබේ නම් lessons වහාම render වේ.
+- Lesson photo read එක lazy-load / IntersectionObserver භාවිත කරයි.
 
-5. Player link / copy control
-   - Website player footer එක තුළ copy/share control තිබේ නම් එය සඟවන CSS එක එකතු කර ඇත.
-   - මෙම project source එකේ player footer එකට යටින් වෙනම copy-link button එකක් තිබුණේ නැත. YouTube iframe එකේ ඇතුළත controls (YouTube විසින්ම පෙන්වන Share/Copy control ඇතුළුව) වෙබ් අඩවියේ CSS මඟින් පාලනය කළ නොහැක.
+INSTALL — වැදගත්
+1. ZIP එක Extract කර website files සියල්ල GNSCL GitHub repository root එකට Replace කර Commit කරන්න.
+2. Firebase Console → Firestore Database → Rules වෙත ගොස් මේ ZIP එකේ firestore.rules සම්පූර්ණයෙන් paste කර Publish කරන්න. අලුත් lessonCovers collection එකට rules deploy නොකළහොත් photo save/read වැඩ නොකරයි.
+3. Deploy සාර්ථක වූ පසු browser එකේ Ctrl+F5 කරන්න. Admin account එකෙන් අලුත් lesson photo එකක් upload කරත්, පරණ lesson එකකට Change photo කරත් පරීක්ෂා කරන්න.
 
-6. Photo storage
-   - JPG, PNG, WEBP input photos browser එකේ JPEG ලෙස compress කර Firestore video document එකට optional fields ලෙස save කරයි.
-   - එක් photo එකක් 10 MB ට අඩු විය යුතු අතර upload කිරීමට පෙර එය අඩු ප්‍රමාණයකට compress වේ.
-   - පැරණි video documents වෙනස් කර නැත. ඒවාට YouTube thumbnails දිගටම පෙන්වයි.
-
-IMPORTANT FIRESTORE STEP
-
-Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක paste කර Publish කළ යුතුය. එසේ නොකළහොත් අලුත් photo fields සමඟ video publish කිරීම Firestore විසින් ප්‍රතික්ෂේප කළ හැක.
+TEST LIMITATIONS
+- JavaScript syntax, HTML structure සහ ZIP archive integrity static ලෙස පරීක්ෂා කළ හැක. මෙතැනින් ඔබගේ live Firebase authentication / Firestore Rules / YouTube playback session එකට login වී end-to-end පරීක්ෂා කළ නොහැක.
+- Admin email access එක firebase-config.js හි adminEmail සහ Firestore Rules හි email එක එකම verified account එක විය යුතුය.

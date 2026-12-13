@@ -2891,3 +2891,25 @@ body[data-page-route="watch"] .player-frame-wrap {
     font-variant-emoji: text !important;
   }
 }
+
+
+/* Performance-friendly lesson cover photos and silent playlist placeholders. */
+.video-thumbnail > img.lesson-cover-photo,
+.video-thumbnail > img.youtube-thumbnail,
+.playlist-catalog-preview > img.lesson-cover-photo,
+.playlist-catalog-preview > img.youtube-thumbnail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card-admin-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.change-cover-button { border: 0; background: transparent; color: #5270db; padding: 3px 0; font-size: 10px; font-weight: 800; }
+.change-cover-button:hover { color: #273fb4; text-decoration: underline; }
+.lesson-photo-input { padding: 9px 10px; font-size: 11px; }
+.route-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(1160px, 100%); margin: 16px auto; }
+.route-skeleton-card { display: block; height: 220px; border: 1px solid #edf0f7; border-radius: 16px; background: linear-gradient(100deg, #f2f4fa 20%, #fafbfe 38%, #f2f4fa 56%); background-size: 220% 100%; animation: route-skeleton-shimmer 1.25s ease-in-out infinite; }
+@keyframes route-skeleton-shimmer { to { background-position-x: -220%; } }
+@media (max-width: 760px) { .route-skeleton-grid { grid-template-columns: 1fr; gap: 12px; } .route-skeleton-card { height: 150px; } }
+@media (prefers-reduced-motion: reduce) { .route-skeleton-card { animation: none; } }

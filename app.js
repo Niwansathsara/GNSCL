@@ -108,7 +108,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   const SAVED_STORAGE = 'gns-class-library-saved-v1';
   const SHARED_VIDEO_CACHE_PREFIX = 'gns-shared-video-cache-v1:';
   const SHARED_VIDEO_CACHE_ACTIVE_UID = 'gns-shared-video-cache-active-uid';
-  const SHARED_VIDEO_CACHE_TTL_MS = 30 * 60 * 1000;
+  const SHARED_VIDEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   const SUBJECT_ORDER = ['Physics', 'Chemistry', 'Biology', 'Combined Maths', 'ICT', 'English', 'Other'];
   const SUBJECT_ART = {
     'Physics': { cls: 'thumb-physics', symbol: '∑' },
@@ -149,6 +149,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     toast: document.getElementById('toast'),
     toastText: document.getElementById('toastText'),
     importFile: document.getElementById('importFile'),
+    coverPhotoInput: document.getElementById('coverPhotoInput'),
+    videoCoverPhoto: document.getElementById('videoCoverPhoto'),
     userAuthBtn: document.getElementById('userAuthBtn'),
     userAccountWrap: document.getElementById('userAccountWrap'),
     userAccountBtn: document.getElementById('userAccountBtn'),
@@ -161,6 +163,12 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let sharedVideos = [];
   let currentUser = null;
   let isAdmin = false;
+  let resolveInitialAuthState;
+  let initialAuthStateReady = false;
+  const initialAuthState = new Promise((resolve) => { resolveInitialAuthState = resolve; });
+  const lessonCoverCache = new Map();
+  const lessonCoverRequests = new Map();
+  let selectedCoverVideoId = null;
   let firestoreUnsubscribe = null;
   let publicLibraryStatsUnsubscribe = null;
   let publicLibraryStats = null;
@@ -172,17 +180,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   // may conclusively decide that a requested playlist does not exist.
   let hasConfirmedVideoSource = false;
   let videoSourceLoadError = false;
-  // Avoid a brief Loading flash on normal, fast connections. Only show the
-  // fallback loader when the playlist data takes longer than 900 ms.
-  let routeLoadingCanShow = false;
-  if (pageRoute === 'main-playlist' || pageRoute === 'playlist') {
-    window.setTimeout(() => {
-      if (!hasResolvedVideoSource) {
-        routeLoadingCanShow = true;
-        render();
-      }
-    }, 900);
-  }
+  // Playlist routes render cached lessons immediately, otherwise a silent skeleton.
   let registeredUsersUnsubscribe = null;
   let presenceUnsubscribe = null;
   let presenceHeartbeatTimer = null;
@@ -556,6 +554,10 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     applyAdminControls();
 
     if (!firebaseConfigured || !auth) {
+      if (!initialAuthStateReady) {
+        initialAuthStateReady = true;
+        resolveInitialAuthState(null);
+      }
       loadSharedVideos();
       if (pageRoute === 'login') {
         userAuthModal?.classList.remove('hidden');
@@ -567,11 +569,12 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       return;
     }
 
-    // Load the public aggregate while signed out so the Home page can show true library counts.
-    startPublicLibraryStatsListener();
+    // Only Home needs the public aggregate; avoid an unnecessary listener on every route.
+    if (pageRoute === 'home') startPublicLibraryStatsListener();
 
     onAuthStateChanged(auth, (user) => {
       const previousUser = currentUser;
+      const previousAdmin = isAdmin;
       const wasSignedIn = Boolean(previousUser);
       if (previousUser && (!user || previousUser.uid !== user.uid)) clearSharedVideoCache(previousUser.uid);
       if (user) {
@@ -590,11 +593,26 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       isAdmin = Boolean(user)
         && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
         && user.emailVerified === true;
+      if (previousAdmin && !isAdmin) {
+        els.videoFrame.src = '';
+        els.playerModal.classList.add('hidden');
+        document.body.style.removeProperty('overflow');
+        const outboundVideoLink = document.getElementById('openYoutubeLink');
+        outboundVideoLink?.removeAttribute('href');
+        outboundVideoLink?.classList.add('hidden');
+      }
 
       applyAdminControls();
+      if (!initialAuthStateReady) {
+        initialAuthStateReady = true;
+        resolveInitialAuthState(currentUser);
+      }
 
       if (currentUser) {
-        startFirestoreListener();
+        // Only lesson routes need the full collection; the verified admin Home view also
+        // reads it to keep the public aggregate counters seeded and up to date.
+        const needsLessonData = ['library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video'].includes(pageRoute);
+        if (needsLessonData || (pageRoute === 'home' && isAdmin)) startFirestoreListener();
         startMemberStats(currentUser);
         if (pageRoute === 'login') {
           goToLoginDestinationIfReady();
@@ -623,8 +641,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         stopFirestoreListener();
         stopMemberStats();
         if (protectedRoutes.has(pageRoute) && pageRoute !== 'login') {
-          // Direct visits are returned to the requested page after login; signing out sends the user Home.
-          sendToLogin(wasSignedIn ? routeUrl('home') : currentRelativeUrl());
+          // A direct signed-out visit needs login; an intentional sign-out returns straight Home.
+          if (wasSignedIn) goToRoute('home', {}, true);
+          else sendToLogin(currentRelativeUrl());
           return;
         }
         if (pageRoute === 'login') {
@@ -781,9 +800,188 @@ const mainPlaylist = (() => {
     if (videoId) {
       const loading = prioritize ? 'eager' : 'lazy';
       const priority = prioritize ? 'high' : 'low';
-      return `<img class="${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" /><div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+      const customCover = `<img class="lesson-cover-photo${locked ? ' video-password-locked-media' : ''} hidden" data-cover-video-id="${safeText(video.id)}" alt="" decoding="async" />`;
+      const youtubeThumb = `<img class="youtube-thumbnail ${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" />`;
+      return `${customCover}${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
     }
     return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+  }
+
+  function applyLessonCoverToImage(image, dataUrl) {
+    if (!image || !dataUrl) return;
+    if (image.dataset.coverApplied === 'yes') return;
+    const thumbnail = image.parentElement?.querySelector('.youtube-thumbnail');
+    const fallback = image.parentElement?.querySelector('.fallback-art');
+    image.onload = () => {
+      image.classList.remove('hidden');
+      thumbnail?.classList.add('hidden');
+      fallback?.classList.add('hidden');
+      image.dataset.coverApplied = 'yes';
+    };
+    image.onerror = () => {
+      image.classList.add('hidden');
+      if (thumbnail) thumbnail.classList.remove('hidden');
+      else fallback?.classList.remove('hidden');
+    };
+    image.src = dataUrl;
+  }
+
+  function applyLessonCoverEverywhere(videoId, dataUrl) {
+    document.querySelectorAll('[data-cover-video-id]').forEach((image) => {
+      if (image.dataset.coverVideoId === videoId) applyLessonCoverToImage(image, dataUrl);
+    });
+  }
+
+  async function loadLessonCover(videoId) {
+    if (!db || !currentUser || !videoId) return null;
+    if (lessonCoverCache.has(videoId)) return lessonCoverCache.get(videoId);
+    if (lessonCoverRequests.has(videoId)) return lessonCoverRequests.get(videoId);
+
+    const request = (async () => {
+      try {
+        const snapshot = await getDoc(doc(db, 'lessonCovers', videoId));
+        const imageData = snapshot.exists() ? String(snapshot.data()?.imageData || '') : '';
+        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 70000
+          ? imageData
+          : null;
+        lessonCoverCache.set(videoId, safeImage);
+        if (safeImage) applyLessonCoverEverywhere(videoId, safeImage);
+        return safeImage;
+      } catch (error) {
+        console.warn('Could not load lesson cover:', videoId, error);
+        return null;
+      } finally {
+        lessonCoverRequests.delete(videoId);
+      }
+    })();
+    lessonCoverRequests.set(videoId, request);
+    return request;
+  }
+
+  const lessonCoverObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          lessonCoverObserver.unobserve(entry.target);
+          loadLessonCover(entry.target.dataset.coverVideoId);
+        });
+      }, { rootMargin: '260px 0px' })
+    : null;
+
+  function observeLessonCoverImages(root = els.videoGrid) {
+    lessonCoverObserver?.disconnect();
+    if (!db || !currentUser || !root) return;
+    root.querySelectorAll('img[data-cover-video-id]').forEach((image) => {
+      const videoId = image.dataset.coverVideoId;
+      if (lessonCoverCache.has(videoId)) {
+        const cached = lessonCoverCache.get(videoId);
+        if (cached) applyLessonCoverToImage(image, cached);
+        return;
+      }
+      if (lessonCoverObserver) lessonCoverObserver.observe(image);
+      else loadLessonCover(videoId);
+    });
+  }
+
+  function canvasBlob(canvas, quality) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('The browser could not compress this photo.')), 'image/jpeg', quality);
+    });
+  }
+
+  async function compressLessonCover(file) {
+    if (!(file instanceof File) || !file.size) return '';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Choose a JPG, PNG or WEBP photo.');
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      throw new Error('Choose a photo smaller than 12 MB. It will be compressed automatically.');
+    }
+
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+    } catch (_) {
+      throw new Error('This photo could not be opened. Please choose another JPG, PNG or WEBP file.');
+    }
+
+    let scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+    let width = Math.max(1, Math.round(bitmap.width * scale));
+    let height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) {
+      bitmap.close?.();
+      throw new Error('Photo processing is not available in this browser.');
+    }
+
+    let blob = null;
+    let quality = 0.78;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      canvas.width = width;
+      canvas.height = height;
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, width, height);
+      context.drawImage(bitmap, 0, 0, width, height);
+      blob = await canvasBlob(canvas, quality);
+      if (blob.size <= 46 * 1024) break;
+      if (quality > 0.52) quality -= 0.08;
+      else {
+        width = Math.max(320, Math.round(width * 0.88));
+        height = Math.max(180, Math.round(height * 0.88));
+        quality = 0.68;
+      }
+    }
+    bitmap.close?.();
+    if (!blob || blob.size > 50 * 1024) {
+      throw new Error('This photo is too detailed to compress safely. Please choose a smaller image.');
+    }
+
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('The compressed photo could not be prepared.'));
+      reader.readAsDataURL(blob);
+    });
+    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 70000) {
+      throw new Error('The compressed photo is still too large. Please choose another image.');
+    }
+    return dataUrl;
+  }
+
+  function chooseLessonCover(videoId) {
+    if (!isAdmin || !db) {
+      notify('Only the verified site administrator can change lesson photos.');
+      return;
+    }
+    selectedCoverVideoId = videoId;
+    els.coverPhotoInput.value = '';
+    els.coverPhotoInput.click();
+  }
+
+  async function saveSelectedLessonCover(file) {
+    const videoId = selectedCoverVideoId;
+    selectedCoverVideoId = null;
+    if (!file || !videoId) return;
+    if (!isAdmin || !db || !currentUser) {
+      notify('Only the verified site administrator can change lesson photos.');
+      return;
+    }
+    try {
+      const imageData = await compressLessonCover(file);
+      await setDoc(doc(db, 'lessonCovers', videoId), {
+        imageData,
+        updatedAt: serverTimestamp()
+      });
+      lessonCoverCache.set(videoId, imageData);
+      applyLessonCoverEverywhere(videoId, imageData);
+      notify('Lesson photo updated.');
+    } catch (error) {
+      console.error('Lesson photo save failed:', error);
+      notify(error?.message || 'Could not save this lesson photo. Check Firestore Rules.');
+    } finally {
+      els.coverPhotoInput.value = '';
+    }
   }
 
   function renderVideoCard(video, index) {
@@ -794,7 +992,7 @@ const mainPlaylist = (() => {
     const description = video.description || 'A class video to revisit whenever you are ready to study.';
     const dateLabel = formatDate(video.createdAt);
     const sourceBadge = video.isLocal ? '<span class="local-tag">LOCAL DRAFT</span>' : '';
-    const localDelete = isAdmin ? `<button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button>` : '';
+    const localDelete = isAdmin ? `<div class="card-admin-actions"><button class="change-cover-button" data-change-cover="${safeText(video.id)}" type="button">Change photo</button><button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button></div>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
         ${thumbnailMarkup(video, index < 2)}
@@ -1052,10 +1250,8 @@ const mainName = (() => {
     : '';
 
   const loadingPage = `
-    <section class="route-loading-state" role="status" aria-live="polite">
-      <span class="route-loading-spinner" aria-hidden="true"></span>
-      <h2>Loading your lessons</h2>
-      <p>Getting the latest playlists from the class library…</p>
+    <section class="route-skeleton-grid" aria-hidden="true">
+      <span class="route-skeleton-card"></span><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span>
     </section>
   `;
 
@@ -1096,14 +1292,14 @@ const mainName = (() => {
   ` : '';
 
   if (pageRoute === 'main-playlist') {
-    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
+    if (!hasResolvedVideoSource) return loadingPage;
     if (videoSourceLoadError) return loadErrorPage;
     if (!mainPage && !hasConfirmedVideoSource) return loadingPage;
     return mainPage || '<section class="route-empty-state"><h2>Main playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   if (pageRoute === 'playlist') {
-    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
+    if (!hasResolvedVideoSource) return loadingPage;
     if (videoSourceLoadError) return loadErrorPage;
     if (!lessonPage && !hasConfirmedVideoSource) return loadingPage;
     return lessonPage || '<section class="route-empty-state"><h2>Playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
@@ -1142,6 +1338,7 @@ const mainName = (() => {
     els.statSubjects.textContent = String(displayedSubjectCount);
     els.statSaved.textContent = String(displayedSavedCount);
     els.videoGrid.innerHTML = renderPlaylistGroups(filtered);
+    observeLessonCoverImages(els.videoGrid);
     const noVideosAtAll = all.length === 0;
     const unlockedCount = all.filter((video) => !hasVideoPasswordLock(video)).length;
     const lockedCount = all.length - unlockedCount;
@@ -1368,7 +1565,8 @@ const mainName = (() => {
   const videoId = getYoutubeId(video.url);
 
   if (!videoId) {
-    window.open(video.url, '_blank', 'noopener,noreferrer');
+    if (isAdmin) window.open(video.url, '_blank', 'noopener,noreferrer');
+    else notify('This lesson can only be opened in the class player.');
     return;
   }
 
@@ -1381,7 +1579,18 @@ const mainName = (() => {
     video.teacher || 'GNS Class Library';
   document.getElementById('playerDescription').textContent =
     video.description || '';
-  document.getElementById('openYoutubeLink').href = video.url;
+  const openYoutubeLink = document.getElementById('openYoutubeLink');
+  if (isAdmin) {
+    openYoutubeLink.href = video.url;
+    openYoutubeLink.classList.remove('hidden');
+    openYoutubeLink.removeAttribute('aria-hidden');
+    openYoutubeLink.removeAttribute('tabindex');
+  } else {
+    openYoutubeLink.removeAttribute('href');
+    openYoutubeLink.classList.add('hidden');
+    openYoutubeLink.setAttribute('aria-hidden', 'true');
+    openYoutubeLink.setAttribute('tabindex', '-1');
+  }
 
   // Move the player outside all playlist windows.
   if (els.playerModal.parentElement !== document.body) {
@@ -1393,8 +1602,17 @@ const mainName = (() => {
   els.playerModal.style.removeProperty('inset');
   els.playerModal.style.removeProperty('z-index');
 
+  // Non-admin embeds cannot open popups or navigate the top-level page.
+  // Clipboard and Web Share permissions are withheld for every non-admin account.
+  if (isAdmin) {
+    els.videoFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-top-navigation-by-user-activation');
+    els.videoFrame.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+  } else {
+    els.videoFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    els.videoFrame.setAttribute('allow', 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture');
+  }
   els.videoFrame.src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`; 
 
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -1470,6 +1688,18 @@ const mainName = (() => {
       }
     }
 
+    let coverImageData = '';
+    const coverFile = form.get('coverPhoto');
+    if (coverFile instanceof File && coverFile.size) {
+      try {
+        coverImageData = await compressLessonCover(coverFile);
+      } catch (error) {
+        els.formError.textContent = error?.message || 'Could not process the lesson photo.';
+        els.formError.classList.remove('hidden');
+        return;
+      }
+    }
+
     const videoData = {
       id: makeId(), title: form.get('title'), subject: form.get('subject'), mainPlaylist: form.get('mainPlaylist'), playlist: form.get('playlist'), teacher: form.get('teacher'),
       url, description: form.get('description'), createdAt: Date.now()
@@ -1483,7 +1713,12 @@ const mainName = (() => {
     const next = normalizeVideo(videoData);
     if (!next) return;
     try {
-      await setDoc(doc(db, 'videos', next.id), next);
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'videos', next.id), next);
+      if (coverImageData) {
+        batch.set(doc(db, 'lessonCovers', next.id), { imageData: coverImageData, updatedAt: serverTimestamp() });
+      }
+      await batch.commit();
       selectedSubject = next.subject;
       onlySaved = false;
       els.search.value = '';
@@ -1533,7 +1768,11 @@ const mainName = (() => {
     if (!isAdmin || !db) { notify('Only the authorised site owner can remove videos.'); return; }
     if (!window.confirm('Remove this video from the public library?')) return;
     try {
-      await deleteDoc(doc(db, 'videos', id));
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'videos', id));
+      batch.delete(doc(db, 'lessonCovers', id));
+      await batch.commit();
+      lessonCoverCache.delete(id);
       saved.delete(id); storeSaved();
       notify('Video removed from the shared library.');
     } catch (error) {
@@ -1609,6 +1848,9 @@ const mainName = (() => {
     const allowedTargets = ['home', 'library', 'subjects', 'about'];
     if (!allowedTargets.includes(target)) target = 'home';
 
+    // Keep CSS route visibility in sync with the section selected in this document.
+    document.body.dataset.pageRoute = target;
+
     if ((target === 'library' || target === 'subjects') && !currentUser) {
       pendingPageAfterAuth = target;
       openUserAuthModal('login', target, true);
@@ -1653,7 +1895,10 @@ const mainName = (() => {
     if (target === 'library' || target === 'subjects') render();
   }
 
-  function navigateTo(target) {
+  async function navigateTo(target) {
+    if ((target === 'library' || target === 'subjects') && auth && !initialAuthStateReady) {
+      await initialAuthState;
+    }
     if (target === 'home' || target === 'about') {
       goToRoute(target);
       return;
@@ -1665,7 +1910,11 @@ const mainName = (() => {
     }
   }
 
-  els.userAuthBtn.addEventListener('click', () => sendToLogin(routeUrl('library')));
+  els.userAuthBtn.addEventListener('click', async () => {
+    if (auth && !initialAuthStateReady) await initialAuthState;
+    if (currentUser) goToRoute('library');
+    else sendToLogin(routeUrl('library'));
+  });
   userAuthToggle.addEventListener('click', () => setUserAuthMode(userAuthMode === 'login' ? 'register' : 'login'));
   userAuthCloseIcon.addEventListener('click', closeUserAuthModal);
 
@@ -1799,12 +2048,13 @@ const mainName = (() => {
     });
   });
 
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', async () => {
     const target = String(location.hash || '#top').slice(1);
     if (target === 'about' || target === 'top') {
       pendingPageAfterAuth = null;
       showPage(target === 'top' ? 'home' : 'about', { push: false, scroll: true });
     } else if (target === 'library' || target === 'subjects') {
+      if (auth && !initialAuthStateReady) await initialAuthState;
       if (!currentUser) {
         pendingPageAfterAuth = target;
         openUserAuthModal('login', target, true);
@@ -1846,6 +2096,13 @@ els.filters.addEventListener('click', (event) => {
   render();
 });
   els.videoGrid.addEventListener('click', (event) => {
+const changeCoverButton = event.target.closest('[data-change-cover]');
+if (changeCoverButton) {
+  event.preventDefault();
+  event.stopPropagation();
+  chooseLessonCover(changeCoverButton.dataset.changeCover);
+  return;
+}
 const openMain = event.target.closest('[data-open-main-category]');
 if (openMain) {
   try { sessionStorage.setItem('gns-return-main', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
@@ -1891,13 +2148,15 @@ if (playButton) {
   return;
 }
   });
-  document.querySelectorAll('[data-quick-subject]').forEach((button) => button.addEventListener('click', () => {
+  document.querySelectorAll('[data-quick-subject]').forEach((button) => button.addEventListener('click', async () => {
+    if (auth && !initialAuthStateReady) await initialAuthState;
     const subject = button.dataset.quickSubject;
     onlySaved = false;
     if (!currentUser) { sendToLogin(routeUrl('library', { subject })); return; }
     goToRoute('library', { subject });
   }));
   els.importFile.addEventListener('change', () => importLibraryFile(els.importFile.files?.[0]));
+  els.coverPhotoInput.addEventListener('change', () => saveSelectedLessonCover(els.coverPhotoInput.files?.[0]));
 
   // On mobile browsers, a page restored from the back-forward cache can retain
   // an old inline overflow lock from a modal on the previous view. Release it
