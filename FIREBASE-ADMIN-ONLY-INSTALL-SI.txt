@@ -1,22 +1,33 @@
-GNS CLASS LIBRARY — ADMIN ONLY UPDATE
+GNS CLASS LIBRARY — ADMIN LOGIN REPAIR / INSTALL
 
-මෙම update එකේ Admin email එක පමණක් site එකට ඇතුළු වීමට අවසර ලබා දේ.
+Admin identity configured in firebase-config.js:
+niwansathsara76@gmail.com
 
-Admin email: niwansathsara76@gmail.com
+The login code accepts both spellings of the same Gmail mailbox:
+- niwansathsara76@gmail.com
+- niwan.sathsara76@gmail.com
+(Gmail treats dots in the name before @ as equivalent.) No other email is authorised.
 
-1. ZIP එක extract කර ඇති සියලුම website files GitHub repository එකට upload/replace කරන්න.
-2. Firebase Console → Authentication → Sign-in method වෙත ගොස් Admin භාවිත කරන provider (Email/Password හෝ Google) පමණක් enable කර තබන්න.
-3. Firebase Console → Firestore Database → Rules වෙත යන්න.
-4. ZIP එකේ firestore.rules (හෝ firestore-admin-only.rules) ගොනුවේ සියලුම content paste කර Publish කරන්න.
-5. Firebase Authentication → Users තුළ Admin account එක පවතින බවත් Email verified බවත් තහවුරු කරන්න.
-6. Website එකේ login.html වෙත ගොස් niwansathsara76@gmail.com account එකෙන් sign in කරන්න.
+1. Extract this ZIP and upload/replace ALL files inside GNSCL-main in the root of the GitHub repository. Do not upload only admin-login.js; the access gate, app.js and rules have to match.
+2. In Firebase Console, open project gnscl-1291a.
+3. Authentication → Sign-in method: enable Google. Enable Email/Password only if you use the password form.
+4. Authentication → Settings → Authorized domains: add the exact website host shown in the browser address bar. For the current GitHub Pages site, add niwansathsara.github.io. If using a different custom domain, add that hostname too (do not include https:// or a path).
+5. Authentication → Users: confirm the Admin account exists. For Email/Password, make sure the email is verified. If it is not verified, the login screen sends a verification link; verify it before trying again. Google sign-in usually confirms the Google account email automatically.
+6. Firestore Database → Rules: paste the complete firestore.rules file from this ZIP and press Publish. Uploading firestore.rules to GitHub does not publish it to Firebase.
+7. Wait for the GitHub Pages deployment to finish, then open login.html and hard-refresh (Ctrl+Shift+R).
 
-වැදගත්: Website code එක update කිරීමෙන් Firebase Rules ස්වයංක්‍රීයව publish නොවේ. Rules file එක Firebase Console එකට වෙනම paste කර Publish කිරීම අනිවාර්යයි. එසේ නොකළොත් දත්ත ආරක්ෂාව Admin-only බවට පත්වෙන්නේ නැහැ.
+LOGIN DIAGNOSTICS
+- 'auth/unauthorized-domain': add the exact browser hostname in Firebase Authentication → Settings → Authorized domains.
+- 'auth/operation-not-allowed': enable the sign-in method in Authentication → Sign-in method.
+- 'auth/invalid-credential': for password login, use the correct Firebase Auth password; for Google accounts, click Continue with Google.
+- If email/password account is not verified, open the verification email and verify it, or verify the user in Authentication → Users.
 
-Register/Create account option එක ඉවත් කර ඇත. වෙනත් email එකකින් login වීමට උත්සාහ කළොත් එම Firebase session එක sign out කර maintenance message එක පෙන්වයි. Login persistence Browser Local Persistence භාවිත කරන අතර Admin එක වරක් login වූ පසු වෙනත් pages සහ refresh වලදී එම browser එකේ login එක පවතී.
+Security:
+- Registration is removed from the website.
+- A signed-in user with any other email is immediately signed out.
+- Only the Admin identity above can load the website app.
+- Firestore Rules require the verified Admin email and deny all unmatched collections/documents.
+- Gmail dot-equivalent is accepted only for the same Gmail mailbox; the rules list only the dotted and undotted spellings above.
+- The site remains behind the maintenance message for public visitors.
 
-Custom Main Playlist / Playlist photo upload option සහ ඊට අදාළ code ඉවත් කර ඇත. YouTube thumbnails සාමාන්‍ය පරිදි පවතී.
-
-Hosting ආරක්ෂාව පිළිබඳ සටහන: දැනට භාවිත කරන GitHub Pages වැනි static hosting එකක HTML/CSS/JS file source එක URL එක දන්නා කෙනෙකුට තාක්ෂණිකව ලබාගත හැක. මෙම update එක සාමාන්‍ය browser visitorsලාට maintenance screen එක පෙන්වා app එක load නොකරන අතර Firebase Firestore Rules මගින් දත්තවලට access සම්පූර්ණයෙන්ම Admin email එකට සීමා කරයි. HTML files පවා server මට්ටමින් අවහිර කිරීම අනිවාර්ය නම් Cloudflare Access වැනි hosting-level authentication එකක් සකස් කළ යුතුය; ZIP එකෙන් පමණක් GitHub Pages HTTP access lock කළ නොහැක.
-
-Login fix: login page එක දැන් `admin-login.js` පමණක් load කරයි. Admin login එකට අදාළ සියලු files replace කර deploy කරන්න. Google login එකේදී account chooser එක පෙන්වයි. Email/Password account එක unverified නම් verification email එකක් යවයි.
+Static-hosting limitation: GitHub Pages serves public HTML/CSS/JS source files even when the interface is gated. Firestore data is protected by Firebase Rules. For server-side restriction of the HTML files themselves, configure Cloudflare Access or another hosting-level access proxy.

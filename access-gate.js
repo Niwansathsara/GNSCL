@@ -9,7 +9,19 @@ import {
 import { firebaseConfig, adminEmail } from './firebase-config.js';
 
 const gate = document.getElementById('maintenanceGate');
-const normalizedAdminEmail = String(adminEmail || '').trim().toLowerCase();
+const configuredAdminEmail = String(adminEmail || '').trim().toLowerCase();
+
+function canonicalEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  const at = email.lastIndexOf('@');
+  if (at < 1) return email;
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    return `${local.replace(/\./g, '')}@gmail.com`;
+  }
+  return email;
+}
 
 function clearPrivateVideoCaches() {
   try {
@@ -20,15 +32,16 @@ function clearPrivateVideoCaches() {
   } catch (_) { /* Storage may be unavailable in private browsing. */ }
   try { sessionStorage.removeItem('gns-shared-video-cache-active-uid'); } catch (_) { /* Optional cache cleanup. */ }
 }
+
+const adminIdentity = canonicalEmail(configuredAdminEmail);
 const requiredKeys = ['apiKey', 'authDomain', 'projectId', 'appId'];
 const configured = requiredKeys.every((key) => {
   const value = String(firebaseConfig?.[key] || '').trim();
   return value && !/PASTE_|YOUR_PROJECT_ID|YOUR_/i.test(value);
-}) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedAdminEmail);
+}) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(configuredAdminEmail);
 
 if (gate) gate.classList.remove('hidden');
 
-// Send the administrator back to the exact page they originally requested.
 const maintenanceLogin = gate?.querySelector('.maintenance-login');
 if (maintenanceLogin) {
   const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -40,14 +53,15 @@ if (maintenanceLogin) {
 if (configured) {
   const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
   const auth = getAuth(firebaseApp);
+
   await setPersistence(auth, browserLocalPersistence).catch((error) => {
-    console.warn('Could not set browser-local Admin persistence:', error);
+    console.warn('Could not set browser-local Admin persistence; using Firebase default persistence:', error);
   });
 
   let fullAppLoaded = false;
   onAuthStateChanged(auth, async (user) => {
     const authorised = Boolean(user)
-      && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
+      && canonicalEmail(user.email) === adminIdentity
       && user.emailVerified === true;
 
     if (!authorised) {

@@ -93,7 +93,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     return value && !/PASTE_|YOUR_PROJECT_ID|YOUR_/i.test(value);
   }) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(adminEmail || '').trim())
     && !/YOUR_GOOGLE_EMAIL/i.test(String(adminEmail || ''));
-  const normalizedAdminEmail = String(adminEmail || '').trim().toLowerCase();
+  function canonicalEmail(value) {
+    const email = String(value || '').trim().toLowerCase();
+    const at = email.lastIndexOf('@');
+    if (at < 1) return email;
+    const local = email.slice(0, at);
+    const domain = email.slice(at + 1);
+    if (domain === 'gmail.com' || domain === 'googlemail.com') return `${local.replace(/\./g, '')}@gmail.com`;
+    return email;
+  }
+  const normalizedAdminEmail = canonicalEmail(adminEmail);
   let firebaseApp = null;
   let auth = null;
   let db = null;
@@ -521,7 +530,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
   function isAuthorizedAdmin(user) {
     return Boolean(user)
-      && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
+      && canonicalEmail(user.email) === normalizedAdminEmail
       && user.emailVerified === true;
   }
 
@@ -1753,7 +1762,7 @@ const mainName = (() => {
 
     const email = userAuthEmail.value.trim();
     const password = userAuthPassword.value;
-    if (email.toLowerCase() !== normalizedAdminEmail) {
+    if (canonicalEmail(email) !== normalizedAdminEmail) {
       showAccessDeniedAndReturnHome();
       return;
     }
@@ -1763,7 +1772,7 @@ const mainName = (() => {
 
     try {
       await authPersistencePromise;
-      const credential = await signInWithEmailAndPassword(auth, normalizedAdminEmail, password);
+      const credential = await signInWithEmailAndPassword(auth, email.toLowerCase(), password);
       if (!isAuthorizedAdmin(credential.user)) {
         await signOut(auth);
         showAccessDeniedAndReturnHome();
@@ -1831,12 +1840,12 @@ const mainName = (() => {
       return;
     }
     const email = userAuthEmail.value.trim();
-    if (!email || email.toLowerCase() !== normalizedAdminEmail) {
+    if (!email || canonicalEmail(email) !== normalizedAdminEmail) {
       showAccessDeniedAndReturnHome();
       return;
     }
     try {
-      await sendPasswordResetEmail(auth, normalizedAdminEmail);
+      await sendPasswordResetEmail(auth, email.toLowerCase());
       setUserAuthMessage('If an account uses this email, password reset instructions have been sent.', 'success');
     } catch (error) {
       console.error('Password reset failed:', error);
