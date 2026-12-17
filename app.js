@@ -1,15 +1,12 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
 import {
   getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
   signOut,
   onAuthStateChanged,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendPasswordResetEmail
+  setPersistence,
+  browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -98,9 +95,16 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let firebaseApp = null;
   let auth = null;
   let db = null;
+  let authPersistencePromise = Promise.resolve();
   if (firebaseConfigured) {
-    firebaseApp = initializeApp(firebaseConfig);
+    // access-gate.js already initialises Firebase before loading this module.
+    // Reuse that same default app instead of throwing "Firebase App already exists".
+    firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(firebaseApp);
+    // Explicitly persist sign-in across every HTML route and browser refresh.
+    authPersistencePromise = setPersistence(auth, browserLocalPersistence).catch((error) => {
+      console.warn('Browser local auth persistence could not be set; keeping Firebase default persistence.', error);
+    });
     db = getFirestore(firebaseApp);
   }
 
@@ -108,7 +112,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   const SAVED_STORAGE = 'gns-class-library-saved-v1';
   const SHARED_VIDEO_CACHE_PREFIX = 'gns-shared-video-cache-v1:';
   const SHARED_VIDEO_CACHE_ACTIVE_UID = 'gns-shared-video-cache-active-uid';
-  const SHARED_VIDEO_CACHE_TTL_MS = 30 * 60 * 1000;
+  const SHARED_VIDEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   const SUBJECT_ORDER = ['Physics', 'Chemistry', 'Biology', 'Combined Maths', 'ICT', 'English', 'Other'];
   const SUBJECT_ART = {
     'Physics': { cls: 'thumb-physics', symbol: '∑' },
@@ -161,6 +165,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let sharedVideos = [];
   let currentUser = null;
   let isAdmin = false;
+  let resolveInitialAuthState;
+  let initialAuthStateReady = false;
+  const initialAuthState = new Promise((resolve) => { resolveInitialAuthState = resolve; });
   let firestoreUnsubscribe = null;
   let publicLibraryStatsUnsubscribe = null;
   let publicLibraryStats = null;
@@ -172,17 +179,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   // may conclusively decide that a requested playlist does not exist.
   let hasConfirmedVideoSource = false;
   let videoSourceLoadError = false;
-  // Avoid a brief Loading flash on normal, fast connections. Only show the
-  // fallback loader when the playlist data takes longer than 900 ms.
-  let routeLoadingCanShow = false;
-  if (pageRoute === 'main-playlist' || pageRoute === 'playlist') {
-    window.setTimeout(() => {
-      if (!hasResolvedVideoSource) {
-        routeLoadingCanShow = true;
-        render();
-      }
-    }, 900);
-  }
+  let videoSourceTimeout = null;
+  let invalidVideoDocuments = 0;
+  // Playlist routes render cached lessons immediately, otherwise a silent skeleton.
   let registeredUsersUnsubscribe = null;
   let presenceUnsubscribe = null;
   let presenceHeartbeatTimer = null;
@@ -255,6 +254,11 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       sharedVideos = cached.videos.map(normalizeVideo).filter(Boolean);
       hasLoadedSharedVideos = true;
       hasResolvedVideoSource = true;
+      // An empty cached catalogue must never show the final empty-state message.
+      // Wait for this page's live Firestore server snapshot to confirm that it is really empty.
+      // An empty session cache is not enough to prove the current server catalogue is empty.
+      // Require a fresh server-confirmed empty snapshot on each page load.
+      hasConfirmedVideoSource = cached.serverConfirmed === true && sharedVideos.length > 0;
       videoSourceLoadError = false;
       sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
       return true;
@@ -268,6 +272,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     try {
       sessionStorage.setItem(sharedVideoCacheKey(uid), JSON.stringify({
         savedAt: Date.now(),
+        serverConfirmed: hasConfirmedVideoSource,
         videos
       }));
       sessionStorage.setItem(SHARED_VIDEO_CACHE_ACTIVE_UID, uid);
@@ -333,48 +338,65 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   }
 
   function startFirestoreListener() {
-    if (!db || !currentUser) return;
-    if (firestoreUnsubscribe) {
-      if (isAdmin && hasLoadedSharedVideos) {
-        publishPublicLibraryStats(sharedVideos);
-      }
-      return;
-    }
+    if (!db || !currentUser || firestoreUnsubscribe) return;
 
     const cacheUserId = currentUser.uid;
     const hadSessionCache = readSharedVideoCache(cacheUserId);
     if (hadSessionCache) render();
 
-    firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), (snapshot) => {
-      // A brand-new page can receive an empty in-memory cache snapshot before
-      // Firestore reaches the server. Keep the tab's warm catalogue until the
-      // authoritative server snapshot arrives, avoiding a false empty/404 flash.
-      if (hadSessionCache && snapshot.metadata?.fromCache && snapshot.empty) return;
+    // If the browser cache is empty and Firebase cannot reach its server, never show a false "No lessons" state.
+    if (videoSourceTimeout) clearTimeout(videoSourceTimeout);
+    videoSourceTimeout = setTimeout(() => {
+      if (!hasConfirmedVideoSource && !videoSourceLoadError) {
+        videoSourceLoadError = true;
+        hasResolvedVideoSource = true;
+        render();
+      }
+    }, 14000);
 
-      sharedVideos = snapshot.docs.map((item) => normalizeVideo({ ...item.data(), id: item.id })).filter(Boolean);
+    let serverConfirmedThisRun = false;
+    firestoreUnsubscribe = onSnapshot(collection(db, 'videos'), { includeMetadataChanges: true }, (snapshot) => {
+      if (snapshot.metadata?.hasPendingWrites) return;
+
+      // An empty in-memory cache is not proof that the server collection is empty.
+      // Wait for a server-confirmed snapshot; the timeout above converts a network stall into an error state.
+      if (snapshot.metadata?.fromCache && snapshot.empty && !serverConfirmedThisRun) return;
+
+      const rawDocuments = snapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
+      const normalized = rawDocuments.map(normalizeVideo).filter(Boolean);
+      invalidVideoDocuments = Math.max(0, rawDocuments.length - normalized.length);
+      sharedVideos = normalized;
       hasLoadedSharedVideos = true;
       hasResolvedVideoSource = true;
-      if (!snapshot.metadata?.fromCache) hasConfirmedVideoSource = true;
-      videoSourceLoadError = false;
+      if (!snapshot.metadata?.fromCache) {
+        serverConfirmedThisRun = true;
+        hasConfirmedVideoSource = true;
+        videoSourceLoadError = false;
+        if (videoSourceTimeout) {
+          clearTimeout(videoSourceTimeout);
+          videoSourceTimeout = null;
+        }
+      }
       writeSharedVideoCache(cacheUserId, sharedVideos);
       render();
-      // An authorised Admin's first load also seeds the public summary with the existing real counts.
-      if (isAdmin) publishPublicLibraryStats(sharedVideos);
+      if (isAdmin && !snapshot.metadata?.fromCache) publishPublicLibraryStats(sharedVideos);
     }, (error) => {
       console.error('Firestore read failed:', error);
-      hasResolvedVideoSource = true;
-      hasConfirmedVideoSource = true;
-      videoSourceLoadError = !hasLoadedSharedVideos;
-      render();
-      if (!hasLoadedSharedVideos) {
-        notify('Could not load the shared library. Check Firebase Firestore rules and setup.');
-      } else {
-        notify('Showing recently loaded lessons. The library could not refresh just now.');
+      if (videoSourceTimeout) {
+        clearTimeout(videoSourceTimeout);
+        videoSourceTimeout = null;
       }
+      hasResolvedVideoSource = true;
+      videoSourceLoadError = true;
+      render();
+      notify(error?.code === 'permission-denied'
+        ? 'Firebase denied access to the lessons. Publish the Admin-only Firestore Rules and sign in again.'
+        : 'Could not connect to the lesson library. Check the internet connection and Firebase setup.');
     });
   }
 
   function stopFirestoreListener() {
+    if (videoSourceTimeout) { clearTimeout(videoSourceTimeout); videoSourceTimeout = null; }
     if (firestoreUnsubscribe) {
       firestoreUnsubscribe();
       firestoreUnsubscribe = null;
@@ -384,6 +406,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     hasResolvedVideoSource = false;
     hasConfirmedVideoSource = false;
     videoSourceLoadError = false;
+    invalidVideoDocuments = 0;
   }
 
   function updateMemberStats() {
@@ -541,21 +564,23 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     els.userAccountWrap.classList.toggle('hidden', !signedIn);
 
     if (signedIn) {
-      const email = String(currentUser.email || 'Signed-in user');
-      const display = String(currentUser.displayName || email.split('@')[0] || 'Account');
-      els.userAccountEmail.textContent = email;
-      els.userAccountAvatar.textContent = Array.from(display.trim())[0]?.toUpperCase() || 'U';
-      els.userAccountBtn.title = `Signed in as ${email}`;
-      els.userAccountBtn.setAttribute('aria-label', `Account menu for ${email}`);
+      els.userAccountEmail.textContent = 'Administrator';
+      els.userAccountAvatar.textContent = 'A';
+      els.userAccountBtn.title = 'Administrator account';
+      els.userAccountBtn.setAttribute('aria-label', 'Administrator account menu');
     }
 
     document.body.classList.toggle('is-admin', isAdmin);
   }
 
-  function initializeAdminAccess() {
+  async function initializeAdminAccess() {
     applyAdminControls();
 
     if (!firebaseConfigured || !auth) {
+      if (!initialAuthStateReady) {
+        initialAuthStateReady = true;
+        resolveInitialAuthState(null);
+      }
       loadSharedVideos();
       if (pageRoute === 'login') {
         userAuthModal?.classList.remove('hidden');
@@ -567,11 +592,15 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       return;
     }
 
-    // Load the public aggregate while signed out so the Home page can show true library counts.
-    startPublicLibraryStatsListener();
+    // Wait until Firebase has restored the locally persisted user before any route guard runs.
+    await authPersistencePromise;
+
+    // Only Home needs the public aggregate; avoid an unnecessary listener on every route.
+    if (pageRoute === 'home') startPublicLibraryStatsListener();
 
     onAuthStateChanged(auth, (user) => {
       const previousUser = currentUser;
+      const previousAdmin = isAdmin;
       const wasSignedIn = Boolean(previousUser);
       if (previousUser && (!user || previousUser.uid !== user.uid)) clearSharedVideoCache(previousUser.uid);
       if (user) {
@@ -590,12 +619,34 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       isAdmin = Boolean(user)
         && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
         && user.emailVerified === true;
+      if (user && !isAdmin) {
+        currentUser = null;
+        stopFirestoreListener();
+        stopMemberStats();
+        signOut(auth).catch((error) => console.warn('Rejected non-admin session:', error));
+        return;
+      }
+      if (previousAdmin && !isAdmin) {
+        els.videoFrame.src = '';
+        els.playerModal.classList.add('hidden');
+        document.body.style.removeProperty('overflow');
+        const outboundVideoLink = document.getElementById('openYoutubeLink');
+        outboundVideoLink?.removeAttribute('href');
+        outboundVideoLink?.classList.add('hidden');
+      }
 
       applyAdminControls();
+      if (!initialAuthStateReady) {
+        initialAuthStateReady = true;
+        resolveInitialAuthState(currentUser);
+      }
 
       if (currentUser) {
-        startFirestoreListener();
-        startMemberStats(currentUser);
+        // Only lesson routes need the full collection; the verified admin Home view also
+        // reads it to keep the public aggregate counters seeded and up to date.
+        const needsLessonData = ['library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video'].includes(pageRoute);
+        if (needsLessonData || (pageRoute === 'home' && isAdmin)) startFirestoreListener();
+        if (isAdmin) startMemberStats(currentUser);
         if (pageRoute === 'login') {
           goToLoginDestinationIfReady();
         }
@@ -622,9 +673,12 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       } else {
         stopFirestoreListener();
         stopMemberStats();
-        if (protectedRoutes.has(pageRoute) && pageRoute !== 'login') {
-          // Direct visits are returned to the requested page after login; signing out sends the user Home.
-          sendToLogin(wasSignedIn ? routeUrl('home') : currentRelativeUrl());
+        if (pageRoute !== 'login') {
+          // The access gate is for every page, including Home and About.
+          // After a sign-out, reload through the gate so a maintenance screen is shown
+          // instead of leaving a public page visible underneath the old Admin session.
+          if (wasSignedIn) goToRoute('home', {}, true);
+          else sendToLogin(currentRelativeUrl());
           return;
         }
         if (pageRoute === 'login') {
@@ -647,7 +701,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   function normalizeVideo(input) {  
   if (!input || typeof input !== 'object') return null;
 
-  const title = String(input.title || '').trim().slice(0, 100);
+  const title = String(input.title || input.name || '').trim().slice(0, 100);
 
   const subject = String(input.subject || 'Other')
     .trim().slice(0, 40) || 'Other';
@@ -671,7 +725,7 @@ const mainPlaylist = (() => {
   const playlist = String(input.playlist || 'General videos')
     .trim().slice(0, 80) || 'General videos';
 
-  const url = String(input.url || '').trim();
+  const url = String(input.url || input.youtubeUrl || input.videoUrl || input.link || '').trim();
   const passwordSalt = String(input.passwordSalt || '').trim().toLowerCase();
   const passwordHash = String(input.passwordHash || '').trim().toLowerCase();
   const hasValidPasswordLock = /^[a-f0-9]{32}$/.test(passwordSalt)
@@ -781,7 +835,8 @@ const mainPlaylist = (() => {
     if (videoId) {
       const loading = prioritize ? 'eager' : 'lazy';
       const priority = prioritize ? 'high' : 'low';
-      return `<img class="${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden')" /><div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+      const youtubeThumb = `<img class="youtube-thumbnail ${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling?.classList.remove('hidden')" />`;
+      return `${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
     }
     return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
   }
@@ -794,7 +849,7 @@ const mainPlaylist = (() => {
     const description = video.description || 'A class video to revisit whenever you are ready to study.';
     const dateLabel = formatDate(video.createdAt);
     const sourceBadge = video.isLocal ? '<span class="local-tag">LOCAL DRAFT</span>' : '';
-    const localDelete = isAdmin ? `<button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button>` : '';
+    const localDelete = isAdmin ? `<div class="card-admin-actions"><button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button></div>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
         ${thumbnailMarkup(video, index < 2)}
@@ -1050,12 +1105,9 @@ const mainName = (() => {
         `;
       }).join('')
     : '';
-
   const loadingPage = `
-    <section class="route-loading-state" role="status" aria-live="polite">
-      <span class="route-loading-spinner" aria-hidden="true"></span>
-      <h2>Loading your lessons</h2>
-      <p>Getting the latest playlists from the class library…</p>
+    <section class="route-skeleton-grid" aria-hidden="true">
+      <span class="route-skeleton-card"></span><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span>
     </section>
   `;
 
@@ -1071,10 +1123,12 @@ const mainName = (() => {
     <section class="playlist-route-page" aria-label="Main playlist contents">
       <a class="playlist-route-back" href="library.html">← Back to Library</a>
       <header class="playlist-route-header">
-        <span class="playlist-eyebrow">MAIN PLAYLIST · ${safeText(activeCategory.subject)}</span>
-        <h1>${safeText(activeCategory.name)}</h1>
-        <p>Choose a lesson playlist to view its videos.</p>
-        <span class="playlist-route-count">${activeCategory.lessons.length} playlists</span>
+        <div class="playlist-route-heading-copy">
+          <span class="playlist-eyebrow">MAIN PLAYLIST · ${safeText(activeCategory.subject)}</span>
+          <h1>${safeText(activeCategory.name)}</h1>
+          <p>Choose a lesson playlist to view its videos.</p>
+          <span class="playlist-route-count">${activeCategory.lessons.length} playlists</span>
+        </div>
       </header>
       <div class="playlist-catalog-grid">${lessonCards}</div>
     </section>
@@ -1084,10 +1138,12 @@ const mainName = (() => {
     <section class="playlist-route-page" aria-label="Lesson playlist videos">
       <a class="playlist-route-back" href="${routeUrl('main-playlist', { category: activeCategory.key, subject: selectedSubject })}">← Back to Main Playlist</a>
       <header class="playlist-route-header">
-        <span class="playlist-eyebrow">${safeText(activeCategory.subject)} · PLAYLIST</span>
-        <h1>${safeText(activeLesson.name)}</h1>
-        <p>Videos in this playlist</p>
-        <span class="playlist-route-count">${activeLesson.items.length} videos</span>
+        <div class="playlist-route-heading-copy">
+          <span class="playlist-eyebrow">${safeText(activeCategory.subject)} · PLAYLIST</span>
+          <h1>${safeText(activeLesson.name)}</h1>
+          <p>Videos in this playlist</p>
+          <span class="playlist-route-count">${activeLesson.items.length} videos</span>
+        </div>
       </header>
       <div class="playlist-view-grid">
         ${activeLesson.items.map((video, index) => renderVideoCard(video, index)).join('')}
@@ -1096,14 +1152,14 @@ const mainName = (() => {
   ` : '';
 
   if (pageRoute === 'main-playlist') {
-    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
+    if (!hasResolvedVideoSource) return loadingPage;
     if (videoSourceLoadError) return loadErrorPage;
     if (!mainPage && !hasConfirmedVideoSource) return loadingPage;
     return mainPage || '<section class="route-empty-state"><h2>Main playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
   }
 
   if (pageRoute === 'playlist') {
-    if (!hasResolvedVideoSource) return routeLoadingCanShow ? loadingPage : '';
+    if (!hasResolvedVideoSource) return loadingPage;
     if (videoSourceLoadError) return loadErrorPage;
     if (!lessonPage && !hasConfirmedVideoSource) return loadingPage;
     return lessonPage || '<section class="route-empty-state"><h2>Playlist not found</h2><p>This playlist may have been removed, or the link may be outdated.</p><a class="button button-primary" href="library.html">Back to library</a></section>';
@@ -1128,12 +1184,12 @@ const mainName = (() => {
     const displayedVideoCount = !firebaseConfigured
       ? all.length
       : currentUser
-        ? (hasLoadedSharedVideos ? all.length : '…')
+        ? (hasLoadedSharedVideos && (all.length > 0 || hasConfirmedVideoSource) ? all.length : '…')
         : (publicVideoCount === null ? '—' : publicVideoCount);
     const displayedSubjectCount = !firebaseConfigured
       ? new Set(all.map((video) => video.subject)).size
       : currentUser
-        ? (hasLoadedSharedVideos ? new Set(all.map((video) => video.subject)).size : '…')
+        ? (hasLoadedSharedVideos && (all.length > 0 || hasConfirmedVideoSource) ? new Set(all.map((video) => video.subject)).size : '…')
         : (publicSubjectCount === null ? '—' : publicSubjectCount);
     const displayedSavedCount = currentUser && hasLoadedSharedVideos
       ? all.filter((video) => saved.has(video.id)).length
@@ -1142,11 +1198,51 @@ const mainName = (() => {
     els.statSubjects.textContent = String(displayedSubjectCount);
     els.statSaved.textContent = String(displayedSavedCount);
     els.videoGrid.innerHTML = renderPlaylistGroups(filtered);
+
+    const libraryRoute = pageRoute === 'library' || pageRoute === 'subjects';
+    const waitingForLibraryData = firebaseConfigured && libraryRoute
+      && (!initialAuthStateReady || !currentUser || !hasResolvedVideoSource);
+    if (waitingForLibraryData) {
+      els.videoGrid.innerHTML = '<div class="route-skeleton-grid library-skeleton-grid" aria-hidden="true"><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span></div>';
+      els.videoGrid.classList.remove('hidden');
+      els.emptyState.classList.add('hidden');
+      els.resultsLabel.textContent = 'Loading lessons…';
+      els.clearFilters.classList.add('hidden');
+      els.favoritesToggle.setAttribute('aria-pressed', String(onlySaved));
+      return;
+    }
+
+    if (firebaseConfigured && libraryRoute && videoSourceLoadError && !hasConfirmedVideoSource && all.length === 0) {
+      els.videoGrid.classList.add('hidden');
+      els.emptyState.classList.remove('hidden');
+      els.emptyState.querySelector('h3').textContent = 'Could not load the lessons';
+      els.emptyState.querySelector('p').textContent = 'Please check your internet connection and reload the Library.';
+      els.emptyState.querySelector('.empty-tip').textContent = '';
+      els.resultsLabel.textContent = 'Library connection problem';
+      return;
+    }
+
     const noVideosAtAll = all.length === 0;
+    if (libraryRoute && noVideosAtAll && hasConfirmedVideoSource && invalidVideoDocuments > 0) {
+      els.videoGrid.classList.add('hidden');
+      els.emptyState.classList.remove('hidden');
+      els.emptyState.querySelector('h3').textContent = 'Lessons need a data check';
+      els.emptyState.querySelector('p').textContent = `${invalidVideoDocuments} saved lesson record(s) were found in Firebase, but their video details could not be read. Check that each record has a valid YouTube URL and title.`;
+      els.emptyState.querySelector('.empty-tip').textContent = 'The records have not been deleted.';
+      els.resultsLabel.textContent = 'Lesson data needs attention';
+      return;
+    }
     const unlockedCount = all.filter((video) => !hasVideoPasswordLock(video)).length;
     const lockedCount = all.length - unlockedCount;
     const visibleCollectionCount = selectedSubject === 'locked' ? lockedCount : unlockedCount;
     const isPlaylistRoute = pageRoute === 'main-playlist' || pageRoute === 'playlist';
+    if (libraryRoute && noVideosAtAll && !hasConfirmedVideoSource && !videoSourceLoadError) {
+      els.videoGrid.innerHTML = '<div class="route-skeleton-grid library-skeleton-grid" aria-hidden="true"><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span><span class="route-skeleton-card"></span></div>';
+      els.videoGrid.classList.remove('hidden');
+      els.emptyState.classList.add('hidden');
+      els.resultsLabel.textContent = 'Loading lessons…';
+      return;
+    }
     if (isPlaylistRoute) {
       // These are real pages, so keep the route content visible while data loads.
       els.videoGrid.classList.remove('hidden');
@@ -1368,7 +1464,8 @@ const mainName = (() => {
   const videoId = getYoutubeId(video.url);
 
   if (!videoId) {
-    window.open(video.url, '_blank', 'noopener,noreferrer');
+    if (isAdmin) window.open(video.url, '_blank', 'noopener,noreferrer');
+    else notify('This lesson can only be opened in the class player.');
     return;
   }
 
@@ -1381,7 +1478,18 @@ const mainName = (() => {
     video.teacher || 'GNS Class Library';
   document.getElementById('playerDescription').textContent =
     video.description || '';
-  document.getElementById('openYoutubeLink').href = video.url;
+  const openYoutubeLink = document.getElementById('openYoutubeLink');
+  if (isAdmin) {
+    openYoutubeLink.href = video.url;
+    openYoutubeLink.classList.remove('hidden');
+    openYoutubeLink.removeAttribute('aria-hidden');
+    openYoutubeLink.removeAttribute('tabindex');
+  } else {
+    openYoutubeLink.removeAttribute('href');
+    openYoutubeLink.classList.add('hidden');
+    openYoutubeLink.setAttribute('aria-hidden', 'true');
+    openYoutubeLink.setAttribute('tabindex', '-1');
+  }
 
   // Move the player outside all playlist windows.
   if (els.playerModal.parentElement !== document.body) {
@@ -1393,8 +1501,17 @@ const mainName = (() => {
   els.playerModal.style.removeProperty('inset');
   els.playerModal.style.removeProperty('z-index');
 
+  // Non-admin embeds cannot open popups or navigate the top-level page.
+  // Clipboard and Web Share permissions are withheld for every non-admin account.
+  if (isAdmin) {
+    els.videoFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-top-navigation-by-user-activation');
+    els.videoFrame.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+  } else {
+    els.videoFrame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    els.videoFrame.setAttribute('allow', 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture');
+  }
   els.videoFrame.src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`; 
 
   els.playerModal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -1483,7 +1600,9 @@ const mainName = (() => {
     const next = normalizeVideo(videoData);
     if (!next) return;
     try {
-      await setDoc(doc(db, 'videos', next.id), next);
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'videos', next.id), next);
+      await batch.commit();
       selectedSubject = next.subject;
       onlySaved = false;
       els.search.value = '';
@@ -1533,7 +1652,9 @@ const mainName = (() => {
     if (!isAdmin || !db) { notify('Only the authorised site owner can remove videos.'); return; }
     if (!window.confirm('Remove this video from the public library?')) return;
     try {
-      await deleteDoc(doc(db, 'videos', id));
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'videos', id));
+      await batch.commit();
       saved.delete(id); storeSaved();
       notify('Video removed from the shared library.');
     } catch (error) {
@@ -1542,66 +1663,28 @@ const mainName = (() => {
     }
   }
 
-  let userAuthMode = 'login';
-
   const userAuthModal = document.getElementById('userAuthModal');
-  const userAuthForm = document.getElementById('userAuthForm');
-  const userAuthTitle = document.getElementById('userAuthTitle');
-  const userAuthDescription = document.getElementById('userAuthDescription');
-  const userAuthSubmit = document.getElementById('userAuthSubmit');
-  const userAuthToggle = document.getElementById('userAuthToggle');
-  const userAuthCloseIcon = document.getElementById('userAuthCloseIcon');
-  const userAuthGoogleBtn = document.getElementById('userAuthGoogleBtn');
-  const userAuthReset = document.getElementById('userAuthReset');
   const userAuthMessage = document.getElementById('userAuthMessage');
-  const userAuthEmail = document.getElementById('userAuthEmail');
-  const userAuthPassword = document.getElementById('userAuthPassword');
+  const userAuthGoogleBtn = document.getElementById('userAuthGoogleBtn');
 
-  function setUserAuthMode(mode) {
-    userAuthMode = mode === 'register' ? 'register' : 'login';
-    const registering = userAuthMode === 'register';
-    userAuthTitle.textContent = registering ? 'Create your account' : 'Login';
-    userAuthDescription.textContent = registering
-      ? 'Create an account to access class playlists.'
-      : 'Sign in to explore your class playlists.';
-    userAuthSubmit.textContent = registering ? 'Create account' : 'Login';
-    userAuthToggle.textContent = registering
-      ? 'Already have an account? Login'
-      : 'New here? Create an account';
-    userAuthPassword.autocomplete = registering ? 'new-password' : 'current-password';
-    userAuthMessage.textContent = '';
-    userAuthMessage.classList.remove('is-error', 'is-success');
+  function setUserAuthMode() {
+    // Account creation and email/password authentication are intentionally disabled.
   }
 
   function setUserAuthMessage(message, type = 'error') {
-    userAuthMessage.textContent = message;
+    if (!userAuthMessage) return;
+    userAuthMessage.textContent = String(message || '');
     userAuthMessage.classList.toggle('is-error', type === 'error');
     userAuthMessage.classList.toggle('is-success', type === 'success');
   }
 
-  function openUserAuthModal(mode = 'login', requestedPage = 'library', keepPending = false) {
-    pageBeforeAuthModal = currentPage;
-    if (!keepPending) pendingPageAfterAuth = requestedPage;
-    setUserAuthMode(mode);
-    userAuthModal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => userAuthEmail.focus(), 40);
+  function openUserAuthModal(_mode = 'login', requestedPage = 'library') {
+    sendToLogin(routeUrl(requestedPage === 'subjects' ? 'subjects' : 'library'));
   }
 
   function closeUserAuthModal() {
-    if (pageRoute === 'login') { goToRoute('home'); return; }
-    userAuthModal.classList.add('hidden');
-    if (els.addModal.classList.contains('hidden') && els.playerModal.classList.contains('hidden')) {
-      document.body.style.overflow = '';
-    }
-    pendingPageAfterAuth = null;
-    pendingSubjectAfterAuth = null;
-    pendingFromInitialHash = false;
-    const returnHash = activeNavTarget === 'home' ? 'top' : activeNavTarget;
-    history.replaceState({ page: currentPage }, '', `${location.pathname}${location.search}#${returnHash}`);
-    if (currentPage !== pageBeforeAuthModal) {
-      showPage(pageBeforeAuthModal, { push: false, scroll: false });
-    }
+    userAuthModal?.classList.add('hidden');
+    document.body.style.removeProperty('overflow');
   }
 
   function showPage(target, options = {}) {
@@ -1609,12 +1692,11 @@ const mainName = (() => {
     const allowedTargets = ['home', 'library', 'subjects', 'about'];
     if (!allowedTargets.includes(target)) target = 'home';
 
+    // Keep CSS route visibility in sync with the section selected in this document.
+    document.body.dataset.pageRoute = target;
+
     if ((target === 'library' || target === 'subjects') && !currentUser) {
-      pendingPageAfterAuth = target;
-      openUserAuthModal('login', target, true);
-      if (!firebaseConfigured) {
-        setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
-      }
+      sendToLogin(routeUrl(target));
       return;
     }
 
@@ -1653,7 +1735,10 @@ const mainName = (() => {
     if (target === 'library' || target === 'subjects') render();
   }
 
-  function navigateTo(target) {
+  async function navigateTo(target) {
+    if ((target === 'library' || target === 'subjects') && auth && !initialAuthStateReady) {
+      await initialAuthState;
+    }
     if (target === 'home' || target === 'about') {
       goToRoute(target);
       return;
@@ -1665,99 +1750,12 @@ const mainName = (() => {
     }
   }
 
-  els.userAuthBtn.addEventListener('click', () => sendToLogin(routeUrl('library')));
-  userAuthToggle.addEventListener('click', () => setUserAuthMode(userAuthMode === 'login' ? 'register' : 'login'));
-  userAuthCloseIcon.addEventListener('click', closeUserAuthModal);
-
-  userAuthForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!firebaseConfigured || !auth) {
-      setUserAuthMessage('Firebase is not configured. Please contact the site owner.');
-      return;
-    }
-
-    const email = userAuthEmail.value.trim();
-    const password = userAuthPassword.value;
-    userAuthSubmit.disabled = true;
-    userInitiatedAuthInProgress = true;
-    setUserAuthMessage('');
-
-    try {
-      if (userAuthMode === 'register') {
-        await createUserWithEmailAndPassword(auth, email, password);
-        notify('Account created. Click “Explore the library” to continue.');
-      } else {
-        await signInWithEmailAndPassword(auth, email, password);
-        notify('Login successful. Click “Explore the library” to continue.');
-      }
-      userAuthModal.classList.add('hidden');
-      document.body.style.overflow = '';
-      userAuthForm.reset();
-      if (pageRoute === 'login') goToSafeDestinationAfterLogin();
-    } catch (error) {
-      userInitiatedAuthInProgress = false;
-      console.error('User authentication failed:', error);
-      const messages = {
-        'auth/email-already-in-use': 'This email already has an account. Please log in instead.',
-        'auth/invalid-email': 'Please enter a valid email address.',
-        'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
-        'auth/invalid-credential': 'Email or password is incorrect.',
-        'auth/user-disabled': 'This account has been disabled.',
-        'auth/too-many-requests': 'Too many attempts. Please try again later.',
-        'auth/network-request-failed': 'Network connection failed. Check your internet and try again.'
-      };
-      setUserAuthMessage(messages[error.code] || 'Could not sign in. Please check your details and try again.');
-    } finally {
-      userAuthSubmit.disabled = false;
-    }
+  els.userAuthBtn.addEventListener('click', async () => {
+    if (auth && !initialAuthStateReady) await initialAuthState;
+    if (currentUser) goToRoute('library');
+    else sendToLogin(routeUrl('library'));
   });
-
-  userAuthGoogleBtn.addEventListener('click', async () => {
-    if (!firebaseConfigured || !auth) {
-      setUserAuthMessage('Firebase is not configured. Please contact the site owner.');
-      return;
-    }
-    userAuthGoogleBtn.disabled = true;
-    userInitiatedAuthInProgress = true;
-    try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-      userAuthModal.classList.add('hidden');
-      document.body.style.overflow = '';
-      if (pageRoute === 'login') goToSafeDestinationAfterLogin();
-      notify('Google sign-in successful.');
-    } catch (error) {
-      userInitiatedAuthInProgress = false;
-      console.error('Google sign-in failed:', error);
-      const messages = {
-        'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Allow popups and try again.',
-        'auth/unauthorized-domain': 'Add niwansathsara.github.io under Firebase Authentication → Settings → Authorized domains.',
-        'auth/popup-closed-by-user': 'The Google sign-in window was closed before finishing.'
-      };
-      setUserAuthMessage(messages[error.code] || 'Google sign-in failed. Check that Google sign-in is enabled in Firebase.');
-    } finally {
-      userAuthGoogleBtn.disabled = false;
-    }
-  });
-
-  userAuthReset.addEventListener('click', async () => {
-    if (!firebaseConfigured || !auth) {
-      setUserAuthMessage('Firebase is not configured. Please contact the site owner.');
-      return;
-    }
-    const email = userAuthEmail.value.trim();
-    if (!email) {
-      setUserAuthMessage('Enter your email address first.');
-      userAuthEmail.focus();
-      return;
-    }
-    try {
-      await sendPasswordResetEmail(auth, email);
-      setUserAuthMessage('If an account uses this email, password reset instructions have been sent.', 'success');
-    } catch (error) {
-      console.error('Password reset failed:', error);
-      setUserAuthMessage('Could not send reset instructions. Check the email and try again.');
-    }
-  });
+  userAuthGoogleBtn?.addEventListener('click', () => sendToLogin(routeUrl('library')));
 
   els.userAccountBtn.addEventListener('click', () => {
     const open = els.userAccountBtn.getAttribute('aria-expanded') === 'true';
@@ -1799,25 +1797,21 @@ const mainName = (() => {
     });
   });
 
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', async () => {
     const target = String(location.hash || '#top').slice(1);
     if (target === 'about' || target === 'top') {
       pendingPageAfterAuth = null;
       showPage(target === 'top' ? 'home' : 'about', { push: false, scroll: true });
     } else if (target === 'library' || target === 'subjects') {
+      if (auth && !initialAuthStateReady) await initialAuthState;
       if (!currentUser) {
-        pendingPageAfterAuth = target;
-        openUserAuthModal('login', target, true);
+        sendToLogin(routeUrl(target));
       } else {
         showPage(target, { push: false, scroll: true });
       }
     }
   });
 
-  userAuthModal.addEventListener('click', (event) => {
-    if (pageRoute === 'login') return;
-    if (event.target === userAuthModal) closeUserAuthModal();
-  });
 
   document.getElementById('openAddModal').addEventListener('click', () => openAddModal());
   ['heroAddBtn', 'sectionAddBtn', 'emptyAddBtn', 'subjectsAddBtn'].forEach((id) => document.getElementById(id)?.addEventListener('click', () => openAddModal()));
@@ -1891,7 +1885,8 @@ if (playButton) {
   return;
 }
   });
-  document.querySelectorAll('[data-quick-subject]').forEach((button) => button.addEventListener('click', () => {
+  document.querySelectorAll('[data-quick-subject]').forEach((button) => button.addEventListener('click', async () => {
+    if (auth && !initialAuthStateReady) await initialAuthState;
     const subject = button.dataset.quickSubject;
     onlySaved = false;
     if (!currentUser) { sendToLogin(routeUrl('library', { subject })); return; }
@@ -1904,7 +1899,7 @@ if (playButton) {
   // whenever this document is restored, unless a real overlay is still open.
   function releaseStalePageScrollLock() {
     const overlayIsOpen =
-      (pageRoute !== 'login' && !userAuthModal.classList.contains('hidden')) ||
+      (pageRoute !== 'login' && userAuthModal && !userAuthModal.classList.contains('hidden')) ||
       (pageRoute !== 'add-video' && !els.addModal.classList.contains('hidden')) ||
       (pageRoute !== 'watch' && !els.playerModal.classList.contains('hidden')) ||
       (pageRoute !== 'unlock-video' && !els.videoPasswordModal.classList.contains('hidden'));
@@ -1936,7 +1931,7 @@ if (playButton) {
       if (!els.playerModal.classList.contains('hidden')) closePlayer();
       else if (!els.videoPasswordModal.classList.contains('hidden')) closeVideoPasswordModal();
       else if (!els.addModal.classList.contains('hidden')) closeModal(els.addModal);
-      else if (!userAuthModal.classList.contains('hidden')) closeUserAuthModal();
+      else if (userAuthModal && !userAuthModal.classList.contains('hidden')) closeUserAuthModal();
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); els.search.focus(); }
   });

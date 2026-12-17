@@ -1,65 +1,27 @@
-# GNS Class Library — Full-page multi-page website
+# GNS Class Library — Admin-only Google login
 
-The site uses separate HTML documents for Home, Library, Subjects, About, Login, Add Video, Main Playlist, Playlist, Watch Video, and Unlock Video.
+This package contains the complete static website source for the GNS Class Library. Every page is gated by Firebase Google Authentication before the main application is loaded. The only allowed verified Google account is set in `firebase-config.js` and mirrored in `firestore.rules`.
 
-## Full-page navigation
+## Important setup
 
-All route views are ordinary pages, not popup windows. The Main Playlist and Playlist pages use a full-width page layout without a modal backdrop, dialog frame, or close button. Login, Add Video, Unlock Video, and Watch Video are also standalone page layouts. The site header and back links provide navigation between pages.
+1. Extract this ZIP and upload the contents of `GNSCL-main/` to the ROOT of the existing GitHub repository, replacing the old files.
+2. In Firebase Authentication, enable the Google provider and add `gnscl.pages.dev` under **Authentication → Settings → Authorized domains**. Keep the existing `authDomain` in `firebase-config.js`.
+3. In Firebase Console → Firestore Database → Rules, paste the complete `firestore.rules` file and press **Publish**. Uploading `firestore.rules` to GitHub does not publish it to Firebase.
+4. Open `https://gnscl.pages.dev`, choose **Administrator login**, and sign in with the authorised Google account. Browser-local persistence keeps the session across pages.
 
-## Data loading
+## What this update changes
 
-Playlist pages wait for the first Firestore snapshot (or the `videos.json` request) before deciding whether a playlist exists. This prevents a temporary `Not Found` message from flashing while Firebase data is still loading. The Loading indicator is delayed by 900 ms, so it does not flash during a normal fast load. A real missing playlist is reported only after the video source has completed loading.
+- Google sign-in only; no registration or email/password flow.
+- Non-admin users see the temporary system update page and are signed out.
+- The Firestore Rules restrict all app collections to the verified administrator account.
+- The main app and Firestore SDK are loaded only after the admin session is restored.
+- All pages share the same Firebase app instance, avoiding duplicate initialization.
+- Photo-upload inputs, UI, compression code, and photo reads/writes have been removed. Existing legacy photo documents are left untouched but are not accessible from the client.
+- The Library waits for a fresh server-confirmed Firestore result before showing an empty state; connection and invalid-record problems are shown separately.
+- YouTube thumbnails are lazy-loaded and asynchronously decoded.
 
-## Animation
+## Security note
 
-`scroll-reveal.js` runs the same home-style scroll reveal on Home, Library, Subjects, and About. The Home hero and scroll-reveal entrance duration is 0.3 seconds, with reduced-motion support.
+Static HTML/JavaScript on GitHub Pages or Cloudflare Pages cannot be hidden from someone who inspects the source. The browser-side gate controls the visible experience, while the Firestore Rules enforce database access. For a strict server-level block on every page request, configure a Cloudflare Access policy for the site as a separate hosting setting.
 
-## Pages
-
-| Page | File |
-|---|---|
-| Home | `index.html` |
-| Library | `library.html` |
-| Subjects | `subjects.html` |
-| About | `about.html` |
-| Login / Register | `login.html` |
-| Add video | `add-video.html` |
-| Main playlist | `main-playlist.html` |
-| Lesson playlist | `playlist.html` |
-| Watch video | `watch.html` |
-| Unlock protected video | `unlock-video.html` |
-
-Playlist, video, and subject identifiers are passed using URL query parameters. The Firestore video documents remain remote and are not deleted by this static-file update.
-
-## Install
-
-Upload the HTML, CSS, JavaScript, and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
-
-Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` is intentionally not included, so an existing public JSON catalogue cannot be overwritten by an empty file.
-
-
-## Mobile layout and scrolling refinement
-
-This update also polishes the Home hero tagline, changes the Home/reveal entrance to 0.3 seconds, reduces reveal staggering, and improves mobile vertical scrolling. The Playlist page now uses compact single-column video rows on phones, matching the Main Playlist list presentation. A stale body scroll lock is also cleared when the browser restores the page from its back-forward cache.
-
-### මේ update එකේ අමතර වෙනස්කම්
-- “Less searching. More understanding.” මැදට සමබර pill-style එකකින් පෙන්වයි.
-- Home hero කොටසේ entrance animation එක තත්පර 0.3යි.
-- Mobile scroll එකට බාධා කළ හැකි body overflow/position සැකසුම් නිවැරදි කරයි.
-- Mobile Playlist එක Main Playlist එක වගේ compact list ආකාරයට පෙන්වයි.
-- Browser එක Back/Forward මඟින් page එක නැවත ගෙනෙන විට ඉතිරි වූ scroll lock එක ඉවත් කරයි.
-
-
-## Speed / loading improvements
-
-- The shared video catalogue is cached in `sessionStorage` for up to 30 minutes, isolated by Firebase user UID, and removed when the user signs out or changes accounts. A cached catalogue can show immediately while Firestore refreshes it in the background. The server snapshot remains authoritative.
-- YouTube thumbnails use the lighter `mqdefault` size, decode asynchronously, and load lazily; only the first two visible previews are prioritised. The YouTube player iframe is still created only when a lesson is opened.
-- Google Fonts stylesheets load without blocking the initial page paint. Firebase modules and video-related hosts are preconnected/preloaded.
-- Admin-only member-count listeners run only on the Home page; the signed-in user's presence heartbeat still operates on other pages.
-- The browser may still take time to stream the actual YouTube video depending on the viewer's internet connection and YouTube availability.
-
-## Mobile icon appearance update
-
-- Mobile screens now force text-style glyph presentation for interface symbols (for example the chemistry flask, lock, play, heart, arrows, stars and About-page marks) so they do not appear as colorful phone emoji.
-- This update runs only at viewport widths up to 768px. Desktop/laptop icon markup and styling are not changed.
-- Dynamic video cards and filter labels are also covered when they are re-rendered.
+See `ADMIN-ONLY-FIREBASE-SETUP-SI.txt` for the Sinhala setup steps and `UPDATE-REPORT-ADMIN-ONLY-SI.txt` for the change summary.

@@ -10,5 +10,5 @@ export const firebaseConfig = {
   measurementId: "G-REMGR4Q5P6"
 };
 
-// IMPORTANT: Replace with the exact Google email allowed to add/remove lessons.
+// This is the only Google account allowed to open GNS Class Library.
 export const adminEmail = "niwansathsara76@gmail.com";

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script>document.documentElement.classList.add('gns-auth-pending');</script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f9ff" />
@@ -17,20 +18,16 @@
   <link rel="dns-prefetch" href="//securetoken.googleapis.com" />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="video-lock.css" />
-  <link rel="modulepreload" href="app.js" />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js" crossorigin />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js" crossorigin />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js" crossorigin />
+  <link rel="stylesheet" href="styles.css?v=gns-admin-20261217-3" />
+  <link rel="stylesheet" href="video-lock.css?v=gns-admin-20261217-3" />
   <!-- Social link preview (Open Graph + Twitter/X) -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GNS Class Library" />
   <meta property="og:title" content="GNS Class Library — Learn together" />
   <meta property="og:description" content="A free, student-built study space for class videos, subject playlists and A/L revision." />
-  <meta property="og:url" content="https://niwansathsara.github.io/GNSCL/" />
-  <meta property="og:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
-  <meta property="og:image:secure_url" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
+  <meta property="og:url" content="https://gnscl.pages.dev/" />
+  <meta property="og:image" content="https://gnscl.pages.dev/og-preview.png" />
+  <meta property="og:image:secure_url" content="https://gnscl.pages.dev/og-preview.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -38,9 +35,12 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="GNS Class Library — Learn together" />
   <meta name="twitter:description" content="A free, student-built study space for class videos, subject playlists and A/L revision." />
-  <meta name="twitter:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
+  <meta name="twitter:image" content="https://gnscl.pages.dev/og-preview.png" />
 </head>
 <body data-active-page="library" data-page-route="watch">
+  <div id="gns-access-gate" class="gns-access-gate" role="status" aria-live="polite">
+    <section class="gns-access-card gns-access-loading"><span class="gns-access-logo">GNS</span><span class="gns-access-spinner" aria-hidden="true"></span><p data-loading-label>Checking administrator access…</p><div class="gns-access-progress"><span></span></div></section>
+  </div>
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
 
@@ -58,7 +58,7 @@
       <button class="button button-quiet import-trigger admin-only hidden" data-admin-only id="importBtn" type="button" title="Import a saved videos.json file">↑ <span class="import-label">Import JSON</span></button>
       <button class="button button-quiet export-trigger admin-only hidden" data-admin-only id="exportBtn" type="button" title="Export the library for your hosted website"><span class="download-icon">↓</span><span class="export-label">Export library</span></button>
       <button class="button button-primary header-add admin-only hidden" data-admin-only id="openAddModal" type="button"><span class="plus-icon">+</span> Add a video</button>
-      <button class="button button-quiet" id="userAuthBtn" type="button">Login / Register</button>
+      <button class="button button-quiet" id="userAuthBtn" type="button">Administrator login</button>
       <div class="account-menu-wrap hidden" id="userAccountWrap">
         <button class="button button-quiet account-button" id="userAccountBtn" type="button" aria-expanded="false" aria-controls="userAccountDropdown">
           <span class="account-avatar" id="userAccountAvatar" aria-hidden="true">U</span>
@@ -132,9 +132,10 @@
     </section>
 
     <section class="library-section wrap page-view-hidden" id="library" aria-labelledby="library-title">
-      <div class="section-heading">
+      <div class="section-heading library-section-heading">
         <div><div class="eyebrow section-eyebrow">THE COLLECTION</div><h2 id="library-title">Class video library<span class="heading-period">.</span></h2><p class="section-subtitle">Find a lesson, revisit a topic or save a video for your next study session.</p></div>
-        <button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+        <div class="library-heading-actions"><button class="button button-outline section-add admin-only hidden" data-admin-only id="sectionAddBtn" type="button"><span class="plus-icon">+</span> Add a video</button>
+        </div>
       </div>
       <div class="library-toolbar">
         <label class="search-box" for="searchInput"><span class="search-symbol" aria-hidden="true"></span><input id="searchInput" type="search" placeholder="Search topics, teachers, subjects…" autocomplete="off" /><kbd>⌕</kbd></label>
@@ -143,7 +144,7 @@
       <div class="filter-row" id="subjectFilters" aria-label="Filter by subject"><button class="filter-chip active" data-subject="all" type="button">All videos <span id="allCount">0</span></button></div>
       <div class="result-line"><span id="resultsLabel">Getting your library ready…</span><button class="text-button hidden" id="clearFilters" type="button">Clear filters <span>×</span></button></div>
       <div class="video-grid" id="videoGrid" aria-live="polite"></div>
-      <div class="empty-state" id="emptyState">
+      <div class="empty-state hidden" id="emptyState">
         <div class="empty-illustration"><div class="empty-circle circle-one"></div><div class="empty-circle circle-two"></div><div class="empty-video"><span>▶</span></div><div class="empty-spark">✦</div></div>
         <h3>Your next great lesson starts here.</h3>
         <p>No class videos have been added yet. Paste a YouTube lesson link to begin building your library.</p>
@@ -215,8 +216,8 @@
     <div>
       <span class="about-card-kicker">PRIVACY POLICY</span>
       <h3 id="about-privacy-title">Your account information and privacy.</h3>
-      <p>If you register or sign in, Firebase Authentication may process information such as your email address, account identifier and, when supplied by your sign-in provider, your display name. Authentication credentials are handled by Firebase; the site creator does not receive or store your plain-text password.</p>
-      <p>The site does not sell personal information. Firebase/Google may process account and technical data as service providers under their applicable terms and privacy policies. The site may use a Firebase account identifier and timestamps to operate sign-in features and calculate aggregate registered-member or live-online counts. Email addresses and passwords are not intended to be displayed in those public counters.</p>
+      <p>If you sign in with the authorised Google account, Firebase Authentication may process your email address, account identifier and display name. Authentication credentials are handled by Firebase; the site creator does not receive or store your plain-text password.</p>
+      <p>The site does not sell personal information. Firebase/Google may process account and technical data as service providers under their applicable terms and privacy policies. The site may use a Firebase account identifier and timestamps to operate administrator sign-in and maintain internal access statistics. Email addresses and passwords are not intended to be displayed in those public counters.</p>
       <p>Please do not submit sensitive personal information through the website. For questions or requests concerning your account information, contact <a href="mailto:gnsclasslibrary@gmail.com" style="color:#526fe5; font-weight:800; text-decoration:underline;">gnsclasslibrary@gmail.com</a>. Requests will be reviewed in light of the service's technical capabilities and applicable law.</p>
     </div>
   </section>
@@ -308,7 +309,7 @@
     </section>
   </div>
 
-  <div class="modal-backdrop hidden" id="playerModal" role="presentation"><section class="player-panel" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><div><span id="playerSubject" class="player-subject">LESSON</span><h2 id="playerTitle">Class video</h2><p id="playerTeacher"></p></div><button class="modal-close" data-close-player type="button" aria-label="Close video">×</button></div><div class="player-frame-wrap"><iframe id="videoFrame" title="YouTube lesson player" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="player-foot"><p id="playerDescription"></p><a id="openYoutubeLink" class="text-link" href="#" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></div></section></div>
+  <div class="modal-backdrop hidden" id="playerModal" role="presentation"><section class="player-panel" role="dialog" aria-modal="true" aria-labelledby="playerTitle"><div class="player-head"><div><span id="playerSubject" class="player-subject">LESSON</span><h2 id="playerTitle">Class video</h2><p id="playerTeacher"></p></div><button class="modal-close" data-close-player type="button" aria-label="Close video">×</button></div><div class="player-frame-wrap"><iframe id="videoFrame" title="YouTube lesson player" src="" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><div class="player-foot"><p id="playerDescription"></p><a id="openYoutubeLink" class="text-link hidden" data-admin-only target="_blank" rel="noopener noreferrer" aria-hidden="true" tabindex="-1">Open on YouTube ↗</a></div></section></div>
 
   <div class="modal-backdrop hidden" id="videoPasswordModal" role="presentation"><section class="modal-panel video-password-panel" role="dialog" aria-modal="true" aria-labelledby="videoPasswordTitle"><div class="modal-head"><div><span class="modal-eyebrow">LOCKED VIDEO</span><h2 id="videoPasswordTitle">Enter video password</h2><p id="videoPasswordVideoTitle">Enter the password to watch this lesson.</p></div><button class="modal-close" id="closeVideoPasswordModal" type="button" aria-label="Close password dialog">×</button></div><form id="videoPasswordForm"><label class="field-label" for="videoUnlockPassword">Video password <span>*</span></label><div class="password-input-wrap"><input class="form-control" id="videoUnlockPassword" name="password" type="password" minlength="1" maxlength="128" autocomplete="current-password" placeholder="Enter password" required /><button class="password-toggle-btn" id="toggleVideoUnlockPassword" type="button" aria-controls="videoUnlockPassword" aria-pressed="false">Show</button></div><div class="form-error hidden" id="videoPasswordError" role="alert"></div><div class="modal-actions"><button class="button button-outline" id="cancelVideoPassword" type="button">Cancel</button><button class="button button-primary" type="submit">Unlock video <span>↗</span></button></div></form></section></div>
 
@@ -316,30 +317,11 @@
   <input class="hidden" type="file" id="importFile" accept="application/json,.json" />
   <div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
     <section class="modal-panel user-auth-panel" role="dialog" aria-modal="true" aria-labelledby="userAuthTitle">
-      <div class="modal-head">
-        <div>
-          <span class="modal-eyebrow">WELCOME TO GNS CLASS LIBRARY</span>
-          <h2 id="userAuthTitle">Login</h2>
-          <p id="userAuthDescription">Sign in to explore your class playlists.</p>
-        </div>
-        <button class="modal-close" id="userAuthCloseIcon" type="button" aria-label="Close login dialog">×</button>
-      </div>
-      <form id="userAuthForm" class="user-auth-form">
-        <label class="field-label" for="userAuthEmail">Email address</label>
-        <input class="form-control" id="userAuthEmail" type="email" autocomplete="email" placeholder="Enter your email" required>
-        <label class="field-label" for="userAuthPassword">Password</label>
-        <input class="form-control" id="userAuthPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required>
-        <p id="userAuthMessage" class="user-auth-message" role="status" aria-live="polite"></p>
-        <button class="button button-primary user-auth-submit" id="userAuthSubmit" type="submit">Login</button>
-        <button class="button button-quiet user-auth-toggle" id="userAuthToggle" type="button">Create a new account</button>
-        <div class="auth-divider"><span>or continue with</span></div>
-        <button class="button button-outline user-auth-google" id="userAuthGoogleBtn" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
-        <p class="user-auth-admin-note">Site owner: use your authorised Google account with this same button to access Admin tools.</p>
-        <button class="text-button user-auth-reset" id="userAuthReset" type="button">Forgot password?</button>
-        <p class="user-auth-footnote">Library access requires an account. Video publishing tools are reserved for the authorised site owner.</p>
-      </form>
+      <div class="modal-head"><div><span class="modal-eyebrow">ADMINISTRATOR ACCESS</span><h2 id="userAuthTitle">Administrator login</h2><p id="userAuthDescription">Continue with the authorised Google account.</p></div></div>
+      <p id="userAuthMessage" class="user-auth-message" role="status" aria-live="polite"></p>
+      <button class="button button-outline user-auth-google" id="userAuthGoogleBtn" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
     </section>
   </div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="access-gate.js?v=gns-admin-20261217-3"></script>
 </body>
 </html>
