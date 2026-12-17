@@ -18,3 +18,5 @@ Register/Create account option එක ඉවත් කර ඇත. වෙනත�
 Custom Main Playlist / Playlist photo upload option සහ ඊට අදාළ code ඉවත් කර ඇත. YouTube thumbnails සාමාන්‍ය පරිදි පවතී.
 
 Hosting ආරක්ෂාව පිළිබඳ සටහන: දැනට භාවිත කරන GitHub Pages වැනි static hosting එකක HTML/CSS/JS file source එක URL එක දන්නා කෙනෙකුට තාක්ෂණිකව ලබාගත හැක. මෙම update එක සාමාන්‍ය browser visitorsලාට maintenance screen එක පෙන්වා app එක load නොකරන අතර Firebase Firestore Rules මගින් දත්තවලට access සම්පූර්ණයෙන්ම Admin email එකට සීමා කරයි. HTML files පවා server මට්ටමින් අවහිර කිරීම අනිවාර්ය නම් Cloudflare Access වැනි hosting-level authentication එකක් සකස් කළ යුතුය; ZIP එකෙන් පමණක් GitHub Pages HTTP access lock කළ නොහැක.
+
+Login fix: login page එක දැන් `admin-login.js` පමණක් load කරයි. Admin login එකට අදාළ සියලු files replace කර deploy කරන්න. Google login එකේදී account chooser එක පෙන්වයි. Email/Password account එක unverified නම් verification email එකක් යවයි.

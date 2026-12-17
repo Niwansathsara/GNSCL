@@ -28,6 +28,15 @@ const configured = requiredKeys.every((key) => {
 
 if (gate) gate.classList.remove('hidden');
 
+// Send the administrator back to the exact page they originally requested.
+const maintenanceLogin = gate?.querySelector('.maintenance-login');
+if (maintenanceLogin) {
+  const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const loginUrl = new URL('login.html', window.location.href);
+  loginUrl.searchParams.set('next', next);
+  maintenanceLogin.href = `${loginUrl.pathname}${loginUrl.search}`;
+}
+
 if (configured) {
   const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
   const auth = getAuth(firebaseApp);

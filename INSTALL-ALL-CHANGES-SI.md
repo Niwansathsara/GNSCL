@@ -30,3 +30,6 @@ ZIP එක extract කර එහි files සියල්ල GitHub repository �
 ## Hosting security සටහන
 
 GitHub Pages වැනි static hosting එකක HTML/CSS/JS files server-side private කළ නොහැක. මෙම package එක browser UI access block කර Firestore data Admin-only කරයි. HTML files පවා HTTP මට්ටමින් අවහිර කිරීමට Cloudflare Access වැනි hosting-level authentication එකක් වෙනම සකස් කළ යුතුය.
+
+
+Login fix: `login.html` දැන් වෙනම lightweight `admin-login.js` භාවිත කරයි. Google login එකේදී account chooser එක පෙන්වයි; Email/Password account එකේ email verification අවශ්‍ය නම් verification email එකක් යවයි. වැරදි credentials, missing account, disabled provider සහ unauthorized domain සඳහා පැහැදිලි දෝෂ පණිවිඩ පෙන්වයි.

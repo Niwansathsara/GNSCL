@@ -11,3 +11,5 @@ GNS CLASS LIBRARY — ADMIN ONLY UPDATE
 - Firestore Rules සියලුම app collections සඳහා Admin-only කර ඇත.
 
 අනිවාර්ය පියවර: Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ firestore.rules paste කර Publish කරන්න.
+
+- Admin login failure fix: dedicated lightweight `admin-login.js`, Google account chooser, clearer Firebase error messages, and original-page return after successful login.
