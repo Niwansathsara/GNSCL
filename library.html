@@ -13,16 +13,13 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://www.youtube-nocookie.com" />
   <link rel="preconnect" href="https://i.ytimg.com" />
-  <link rel="dns-prefetch" href="//firestore.googleapis.com" />
   <link rel="dns-prefetch" href="//securetoken.googleapis.com" />
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="video-lock.css" />
-  <link rel="modulepreload" href="app.js" />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js" crossorigin />
+    <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js" crossorigin />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js" crossorigin />
-  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js" crossorigin />
   <!-- Social link preview (Open Graph + Twitter/X) -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="GNS Class Library" />
@@ -41,6 +38,17 @@
   <meta name="twitter:image" content="https://niwansathsara.github.io/GNSCL/og-preview.png" />
 </head>
 <body data-active-page="library" data-page-route="library">
+  <div class="maintenance-gate" id="maintenanceGate" role="status" aria-live="polite">
+    <section class="maintenance-card">
+      <div class="maintenance-brand"><span class="maintenance-brand-mark">GNS</span><span>GNS Class Library</span></div>
+      <div class="maintenance-symbol" aria-hidden="true">↻</div>
+      <p class="maintenance-kicker">TEMPORARY WEBSITE UPDATE</p>
+      <h1>Website is temporarily unavailable due to a system update.</h1>
+      <p class="maintenance-copy">Please check again later. Access is currently limited to the authorised site administrator.</p>
+      <a class="maintenance-login" href="login.html">Administrator login <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
 
@@ -58,7 +66,7 @@
       <button class="button button-quiet import-trigger admin-only hidden" data-admin-only id="importBtn" type="button" title="Import a saved videos.json file">↑ <span class="import-label">Import JSON</span></button>
       <button class="button button-quiet export-trigger admin-only hidden" data-admin-only id="exportBtn" type="button" title="Export the library for your hosted website"><span class="download-icon">↓</span><span class="export-label">Export library</span></button>
       <button class="button button-primary header-add admin-only hidden" data-admin-only id="openAddModal" type="button"><span class="plus-icon">+</span> Add a video</button>
-      <button class="button button-quiet" id="userAuthBtn" type="button">Login / Register</button>
+      <button class="button button-quiet" id="userAuthBtn" type="button">Administrator login</button>
       <div class="account-menu-wrap hidden" id="userAccountWrap">
         <button class="button button-quiet account-button" id="userAccountBtn" type="button" aria-expanded="false" aria-controls="userAccountDropdown">
           <span class="account-avatar" id="userAccountAvatar" aria-hidden="true">U</span>
@@ -216,8 +224,8 @@
     <div>
       <span class="about-card-kicker">PRIVACY POLICY</span>
       <h3 id="about-privacy-title">Your account information and privacy.</h3>
-      <p>If you register or sign in, Firebase Authentication may process information such as your email address, account identifier and, when supplied by your sign-in provider, your display name. Authentication credentials are handled by Firebase; the site creator does not receive or store your plain-text password.</p>
-      <p>The site does not sell personal information. Firebase/Google may process account and technical data as service providers under their applicable terms and privacy policies. The site may use a Firebase account identifier and timestamps to operate sign-in features and calculate aggregate registered-member or live-online counts. Email addresses and passwords are not intended to be displayed in those public counters.</p>
+      <p>When the site administrator signs in, Firebase Authentication may process information such as your email address, account identifier and, when supplied by your sign-in provider, your display name. Authentication credentials are handled by Firebase; the site creator does not receive or store your plain-text password.</p>
+      <p>The site does not sell personal information. Firebase/Google may process account and technical data as service providers under their applicable terms and privacy policies. The site may use the administrator Firebase account identifier and timestamps to operate protected site features. Email addresses and passwords are not intended to be displayed in those public counters.</p>
       <p>Please do not submit sensitive personal information through the website. For questions or requests concerning your account information, contact <a href="mailto:gnsclasslibrary@gmail.com" style="color:#526fe5; font-weight:800; text-decoration:underline;">gnsclasslibrary@gmail.com</a>. Requests will be reviewed in light of the service's technical capabilities and applicable law.</p>
     </div>
   </section>
@@ -315,8 +323,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-check">✓</span><span id="toastText">Done</span></div>
   <input class="hidden" type="file" id="importFile" accept="application/json,.json" />
-  <input class="hidden" type="file" id="catalogCoverInput" accept="image/*" aria-label="Choose a cover photo" />
-  <div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
+<div class="modal-backdrop hidden user-auth-backdrop" id="userAuthModal" role="presentation">
     <section class="modal-panel user-auth-panel" role="dialog" aria-modal="true" aria-labelledby="userAuthTitle">
       <div class="modal-head">
         <div>
@@ -333,8 +340,7 @@
         <input class="form-control" id="userAuthPassword" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required>
         <p id="userAuthMessage" class="user-auth-message" role="status" aria-live="polite"></p>
         <button class="button button-primary user-auth-submit" id="userAuthSubmit" type="submit">Login</button>
-        <button class="button button-quiet user-auth-toggle" id="userAuthToggle" type="button">Create a new account</button>
-        <div class="auth-divider"><span>or continue with</span></div>
+                <div class="auth-divider"><span>or continue with</span></div>
         <button class="button button-outline user-auth-google" id="userAuthGoogleBtn" type="button"><span class="google-g" aria-hidden="true">G</span> Continue with Google</button>
         <p class="user-auth-admin-note">Site owner: use your authorised Google account with this same button to access Admin tools.</p>
         <button class="text-button user-auth-reset" id="userAuthReset" type="button">Forgot password?</button>
@@ -343,6 +349,6 @@
     </section>
   </div>
   <script src="scroll-reveal.js"></script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="access-gate.js"></script>
 </body>
 </html>

@@ -1,40 +1,16 @@
-GNS CLASS LIBRARY — PHOTO SAVE + LIBRARY PHOTO UPDATE
+UPDATE REPORT — GNS CLASS LIBRARY
 
-PHOTO DESIGN
-1. Library පිටුවේ එක් එක් Main Playlist card එකට වෙනම photo එකක් දාන්න පුළුවන්. Library එකට පොදු එකම banner/photo එකක් නැහැ.
-2. Main Playlist පිටුවේ එක් එක් Playlist card එකට වෙනම photo එකක් දාන්න පුළුවන්.
-3. Playlist පිටුවේ එම Playlist එකේ සියලු Lessons/Videos සඳහා ඒ එකම photo එක භාවිත වේ.
-4. Main Playlist / Playlist header වල ලොකු hero photo පෙන්වන්නේ නැහැ. Photos cards සහ lesson thumbnails වල පමණයි.
-5. Photo Add/Change buttons පෙන්වන්නේ verified Adminට පමණයි.
+මෙම update එකේ ප්‍රධාන අරමුණ site එක Admin email එකට පමණක් සීමා කිරීමයි.
 
-PHOTO SAVE FIX
-- මුල් ZIP එකේ firestore.rules තුළ catalogCovers collection එකට permission තිබුණේ නැහැ. එයම save fail වීමට හේතු විය හැකියි.
-- අලුත් rules වල catalogCovers collection එකට verified Admin create/update සහ signed-in users read permissions දී ඇත.
-- Photo එක browser එකේදීම JPEG බවට compress කර 720px සිට අවශ්‍ය නම් 180px දක්වා adaptive ලෙස resize කරයි.
-- Upload කිරීමට පෙර Admin Firebase token එක refresh කර claims පරීක්ෂා කරයි.
-- setDoc server acknowledgement එකෙන් පසු getDocFromServer භාවිත කර photo bytes නැවත කියවා සසඳයි. තහවුරු නොවුණොත් success නොපෙන්වයි.
-- Save අසාර්ථක නම් error code එකත් සමඟ පැහැදිලි message එකක් පෙන්වයි.
-- Save වූ photos පමණක් session cache එකේ තබා refresh/page change විට ඉක්මනින් පෙන්වයි.
+Admin email: niwansathsara76@gmail.com
 
-SPEED
-- Photo එක Firestore හි එක් document එකක පමණක් තබයි; videos collection එකට photo data එක එකතු කරන්නේ නැහැ.
-- Images 240px viewport margin එක ඇතුළට එන විට පමණක් Firestore වෙතින් lazy-load වේ.
-- නැති photos එකම session එකේ නැවත නැවත Firestore වෙතින් ඉල්ලන්නේ නැහැ.
-- Pending photo image එක display:none කරන්නේ නැහැ; එවිට IntersectionObserver lazy-load එක නිවැරදිව ක්‍රියා කරයි.
+1. Admin email එකෙන් පමණක් verified login එකක් ලබාගත හැක.
+2. වෙනත් email එකකින් login වුවහොත් Firebase session එක sign out කර maintenance message එක පෙන්වයි.
+3. Public users සඳහා maintenance gate එක සක්‍රීයයි.
+4. Register option ඉවත් කර ඇත.
+5. Browser-local persistence නිසා Admin login එක pages අතර රඳවා ගනී.
+6. Firestore reads/writes Admin-only rules යටතේ байна.
+7. Photo upload controls සහ photo upload code ඉවත් කර ඇත.
+8. Non-admin visitors සඳහා full library JavaScript සහ Firestore SDK lazy-load නොවේ.
 
-INSTALL — ඉතා වැදගත්
-1. ZIP එක Extract කර website files GitHub repository Niwansathsara/GNSCL root එකට Replace කර Commit කරන්න.
-2. Firebase Console → Firestore Database → Rules විවෘත කරන්න: https://console.firebase.google.com/project/gnscl-1291a/firestore/rules
-3. ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක Rules editor එකට paste කර Publish කරන්න. GitHub එකට rules file upload කිරීමෙන් live Firebase Rules වෙනස් වෙන්නේ නැහැ.
-4. දැනට වැඩ කරන firebase-config.js එක වෙනස් කරන්න එපා. ZIP එකේ තිබෙන config එක gnscl-1291a project එකම භාවිත කරයි.
-5. Site deploy වුණාට පසු Ctrl + F5 කර verified Admin Google account එකෙන් sign in වෙන්න.
-6. මුලින් එක Main Playlist card එකක photo එකක් save කර refresh කර බලන්න. පසුව එක් Playlist card එකක photo එකක් save කර එහි සියලු lesson thumbnails වලට එය යොදන බව බලන්න.
-
-ERROR
-- permission-denied: Firestore Rules Publish කර නැහැ, නැත්නම් signed-in account එක verified Admin නොවේ.
-- unauthenticated: Admin account එකෙන් sign out/sign in කරන්න.
-- unavailable: Internet/Firebase connection පරීක්ෂා කරන්න.
-- image format: JPG/PNG/WEBP උත්සාහ කරන්න; HEIC/AVIF decode support browser එක අනුව වෙනස් විය හැක.
-
-LIVE FIREBASE TEST
-මෙම environment එකෙන් ownerගේ live Firebase account එකට authenticate වී photo එක upload කිරීම කළ නොහැක. Code-level checks සාර්ථක වුවත්, production save test එකට ඉහත Firestore Rules Publish කිරීම අවශ්‍යයි.
+Firebase Rules publish කිරීම website upload එකෙන් ස්වයංක්‍රීයව සිදු නොවේ. `firestore.rules` file එක Firebase Console එකේ Rules tab එකට paste කර Publish කරන්න.

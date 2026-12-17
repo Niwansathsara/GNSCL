@@ -2893,53 +2893,42 @@ body[data-page-route="watch"] .player-frame-wrap {
 }
 
 
-/* Performance-friendly lesson cover photos and silent playlist placeholders. */
-.video-thumbnail > img.catalog-cover-photo,
+
+
+/* Admin-only maintenance gate. It is visible by default before Firebase restores the session. */
+.maintenance-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+  overflow: auto;
+  background: radial-gradient(circle at 50% 0%, #edf1ff 0, #f7f8fc 48%, #f5f7fb 100%);
+}
+.maintenance-gate.hidden { display: none !important; }
+.maintenance-card {
+  width: min(540px, 100%);
+  padding: clamp(28px, 5vw, 46px);
+  border: 1px solid #e6eaf5;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 22px 70px rgba(39, 55, 103, .12);
+  text-align: center;
+}
+.maintenance-brand { display: flex; align-items: center; justify-content: center; gap: 10px; color: #253353; font: 800 16px Manrope, sans-serif; }
+.maintenance-brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 13px; background: #263e83; color: #fff; font: 900 13px Manrope, sans-serif; letter-spacing: .3px; }
+.maintenance-symbol { display: grid; width: 58px; height: 58px; place-items: center; margin: 34px auto 16px; border-radius: 19px; background: #eef1ff; color: #5269d8; font-size: 31px; }
+.maintenance-kicker { margin: 0 0 10px; color: #6476ce; font-size: 10px; font-weight: 900; letter-spacing: 1.8px; }
+.maintenance-card h1 { max-width: 420px; margin: 0 auto 12px; color: #1d2945; font: 800 clamp(23px, 4vw, 30px)/1.3 Manrope, sans-serif; letter-spacing: -.8px; }
+.maintenance-copy { max-width: 400px; margin: 0 auto; color: #7b879e; font-size: 13px; line-height: 1.8; }
+.maintenance-login { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; margin-top: 26px; padding: 0 20px; border-radius: 12px; background: #263e83; color: #fff; font-size: 12px; font-weight: 800; text-decoration: none; box-shadow: 0 8px 18px rgba(38, 62, 131, .18); }
+.maintenance-login:hover { background: #1e326b; }
+
+/* Keep standard YouTube thumbnails; all custom playlist-photo upload/loading code is removed. */
 .video-thumbnail > img.youtube-thumbnail,
-.playlist-catalog-preview > img.youtube-thumbnail {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.card-admin-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
-.change-cover-button { border: 0; background: transparent; color: #5270db; padding: 3px 0; font-size: 10px; font-weight: 800; }
-.change-cover-button:hover { color: #273fb4; text-decoration: underline; }
-.route-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(1160px, 100%); margin: 16px auto; }
-.route-skeleton-card { display: block; height: 220px; border: 1px solid #edf0f7; border-radius: 16px; background: linear-gradient(100deg, #f2f4fa 20%, #fafbfe 38%, #f2f4fa 56%); background-size: 220% 100%; animation: route-skeleton-shimmer 1.25s ease-in-out infinite; }
-@keyframes route-skeleton-shimmer { to { background-position-x: -220%; } }
-@media (max-width: 760px) { .route-skeleton-grid { grid-template-columns: 1fr; gap: 12px; } .route-skeleton-card { height: 150px; } }
-@media (prefers-reduced-motion: reduce) { .route-skeleton-card { animation: none; } }
-
-
-/* Playlist cover photos: lazy-loaded, compressed images layered over existing thumbnails. */
-.playlist-catalog-preview > img.catalog-cover-photo {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.catalog-cover-admin-actions { margin-top: 7px; }
-.playlist-route-header { display: block; }
-.playlist-route-heading-copy { min-width: 0; }
-.playlist-catalog-preview-overlay { z-index: 3; }
-
-
-
-/* Shared playlist photo is reused as the thumbnail for every lesson in that playlist. */
-.video-thumbnail > img.catalog-cover-photo { position:absolute; inset:0; z-index:1; display:block; width:100%; height:100%; object-fit:cover; }
-.video-thumbnail > img.youtube-thumbnail { z-index:0; }
-
-/* Keep playlist images clipped inside their thumbnail; cached images are rendered on first paint. */
+.playlist-catalog-preview > img.youtube-thumbnail { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .video-thumbnail { position: relative; overflow: hidden; isolation: isolate; }
-.video-thumbnail > img.catalog-cover-photo { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; }
 .video-thumbnail > img.youtube-thumbnail { z-index: 1; }
-
-
-/* Keep pending photo elements in layout so IntersectionObserver can lazy-load them. */
-.catalog-cover-photo.catalog-cover-pending { opacity: 0; pointer-events: none; }
-.catalog-cover-photo { transition: opacity 120ms ease-out; }
+.card-admin-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }

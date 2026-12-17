@@ -1,77 +1,35 @@
-# GNS Class Library — Full-page multi-page website
+# GNS Class Library
 
-The site uses separate HTML documents for Home, Library, Subjects, About, Login, Add Video, Main Playlist, Playlist, Watch Video, and Unlock Video.
+GNS Class Library is a multi-page class-video library. This release is configured for **one verified site administrator only**.
 
-## Full-page navigation
+## Administrator access
 
-All route views are ordinary pages, not popup windows. The Main Playlist and Playlist pages use a full-width page layout without a modal backdrop, dialog frame, or close button. Login, Add Video, Unlock Video, and Watch Video are also standalone page layouts. The site header and back links provide navigation between pages.
+- Permitted email: `niwansathsara76@gmail.com`
+- Firebase Authentication must return this exact email as verified.
+- Browser-local Firebase Auth persistence keeps the administrator session across pages and refreshes on the same browser.
+- Any other signed-in Firebase account is immediately signed out.
+- Visitors and non-admin accounts see the temporary maintenance page.
+- Account registration has been removed from the website.
 
-## Data loading
+## Firebase security rules
 
-Playlist pages wait for the first Firestore snapshot (or the `videos.json` request) before deciding whether a playlist exists. This prevents a temporary `Not Found` message from flashing while Firebase data is still loading. A lightweight skeleton is used on a cold load instead of a text loading message; a warm session cache can show lessons immediately. A real missing playlist is reported only after the video source has completed loading.
+Publish the rules in `firestore.rules` (also provided as `firestore-admin-only.rules`) in Firebase Console → Firestore Database → Rules. The website files do not publish Firestore rules automatically. The rules permit only the verified administrator to read or change the app collections.
 
-## Animation
+See `FIREBASE-ADMIN-ONLY-INSTALL-SI.txt` for the Sinhala installation steps.
 
-`scroll-reveal.js` runs the same home-style scroll reveal on Home, Library, Subjects, and About. The Home hero and scroll-reveal entrance duration is 0.3 seconds, with reduced-motion support.
+**Static-hosting limitation:** GitHub Pages serves the HTML/CSS/JS source files publicly. This release blocks the site UI for ordinary visitors and protects Firestore data with Admin-only rules, but it cannot make static HTML files server-private. For HTTP-level page blocking, configure a hosting access layer such as Cloudflare Access.
 
-## Pages
+## Performance changes
 
-| Page | File |
-|---|---|
-| Home | `index.html` |
-| Library | `library.html` |
-| Subjects | `subjects.html` |
-| About | `about.html` |
-| Login / Register | `login.html` |
-| Add video | `add-video.html` |
-| Main playlist | `main-playlist.html` |
-| Lesson playlist | `playlist.html` |
-| Watch video | `watch.html` |
-| Unlock protected video | `unlock-video.html` |
+- Non-admin visitors load the small `access-gate.js` access check, not the full library application.
+- The full `app.js` is imported only after the verified administrator is detected.
+- The Firestore SDK is loaded only after the administrator is confirmed.
+- Firestore module preloading and public summary reads have been removed.
 
-Playlist, video, and subject identifiers are passed using URL query parameters. The Firestore video documents remain remote and are not deleted by this static-file update.
+## Photo option
 
-## Install
+Custom Main Playlist / Playlist cover-photo upload controls and their photo compression, cache and Firestore read/write code have been removed. Normal YouTube video thumbnails remain.
 
-Upload the HTML, CSS, JavaScript, and logo/icon files to the root of the existing `Niwansathsara/GNSCL` GitHub repository. Keep the already-working GitHub Pages workflow. Read `INSTALL-MULTI-PAGE-SI.txt` before replacing Firebase settings or publishing Firestore Rules.
+## Hosting
 
-Keep your existing `firebase-config.js` when your live site uses a different Firebase project from the saved configuration in this package. `videos.json` remains as the optional static fallback when Firebase is not configured; when Firebase is configured, Firestore is the shared source of truth.
-
-
-## Mobile layout and scrolling refinement
-
-This update also polishes the Home hero tagline, changes the Home/reveal entrance to 0.3 seconds, reduces reveal staggering, and improves mobile vertical scrolling. The Playlist page now uses compact single-column video rows on phones, matching the Main Playlist list presentation. A stale body scroll lock is also cleared when the browser restores the page from its back-forward cache.
-
-### මේ update එකේ අමතර වෙනස්කම්
-- “Less searching. More understanding.” මැදට සමබර pill-style එකකින් පෙන්වයි.
-- Home hero කොටසේ entrance animation එක තත්පර 0.3යි.
-- Mobile scroll එකට බාධා කළ හැකි body overflow/position සැකසුම් නිවැරදි කරයි.
-- Mobile Playlist එක Main Playlist එක වගේ compact list ආකාරයට පෙන්වයි.
-- Browser එක Back/Forward මඟින් page එක නැවත ගෙනෙන විට ඉතිරි වූ scroll lock එක ඉවත් කරයි.
-
-
-## Speed / loading improvements
-
-- The shared video catalogue is cached in `sessionStorage` for up to 24 hours, isolated by Firebase user UID, and removed when the user signs out or changes accounts. A cached catalogue can show immediately while Firestore refreshes it in the background. The server snapshot remains authoritative.
-- YouTube thumbnails use the lighter `mqdefault` size, decode asynchronously, and load lazily; only the first two visible previews are prioritised. The YouTube player iframe is still created only when a lesson is opened.
-- Google Fonts stylesheets load without blocking the initial page paint. Firebase modules and video-related hosts are preconnected/preloaded.
-- Admin-only member-count listeners run only on the Home page; the signed-in user's presence heartbeat still operates on other pages.
-- The browser may still take time to stream the actual YouTube video depending on the viewer's internet connection and YouTube availability.
-
-## Mobile icon appearance update
-
-- Mobile screens now force text-style glyph presentation for interface symbols (for example the chemistry flask, lock, play, heart, arrows, stars and About-page marks) so they do not appear as colorful phone emoji.
-- This update runs only at viewport widths up to 768px. Desktop/laptop icon markup and styling are not changed.
-- Dynamic video cards and filter labels are also covered when they are re-rendered.
-
-
-## Photo save and Library card update (14 December 2026)
-
-- Library shows a small optional photo on each Main Playlist card; there is no single Library banner image.
-- Main Playlist shows a small optional photo on each Playlist card; no large header/hero image is added.
-- Each Playlist has one optional photo that is reused across every lesson thumbnail inside that Playlist; there is no large Playlist hero image.
-- Photos are compressed in the browser, stored once per card/group in Firestore `catalogCovers`, and lazy-loaded only near the viewport. Confirmed photos are cached for fast page changes and refreshes.
-- The Admin upload refreshes its Firebase token, writes the document, then reads the exact image back from the Firestore server before showing success. Failed writes are not cached as saved.
-- The initial Library empty message remains hidden until a server-confirmed snapshot proves there are no lessons; pending writes are ignored.
-
-See `UPDATE-REPORT-SI.txt` for Sinhala installation and troubleshooting. Keep the live `firebase-config.js`. **Important:** publish the included `firestore.rules` in Firebase Console; uploading that file to GitHub does not publish live Firestore Rules.
+This is a static website. Upload/replace the contents of this folder in the hosting repository. Firebase Authentication and Firestore Rules are configured separately in Firebase Console.

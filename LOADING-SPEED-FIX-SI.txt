@@ -1,19 +1,13 @@
-GNS CLASS LIBRARY — FIRST LOGIN SPEED FIX
+GNS CLASS LIBRARY — LOADING SPEED UPDATE
 
-මෙම package එකේ app.js පමණක් ඇත.
+මෙම version එකේ performance වැඩි කිරීමට කළ වෙනස්කම්:
+1. සාමාන්‍ය visitor කෙනෙකුට access-gate.js සහ Firebase App/Auth modules පමණක් load වේ.
+2. Admin email එක සහ verified session එක තහවුරු වන තුරු සම්පූර්ණ app.js load නොවේ.
+3. Firestore SDK එක Admin තහවුරු වූ පසුව පමණක් dynamic import වේ.
+4. Firestore module preload සහ public summary data reads ඉවත් කර ඇත.
+5. custom playlist-photo upload, compression, local cache සහ Firestore photo access code ඉවත් කර ඇත.
+6. Browser Local Persistence හරහා Admin session එක pages අතර පවත්වා ගනී.
 
-වෙනස් කළේ:
-1. videos collection එකට onSnapshot listener එකක් තිබියදී ඒ collection එකටම වෙනම getDocsFromServer() request එකක් දුවන duplicate initial download එක ඉවත් කළා. onSnapshot එකම initial server snapshot සහ live updates ලබාදේ.
-2. First login අවස්ථාවේ videos query එකට ප්‍රමුඛතාව ලබාදීමට member-count / presence bookkeeping කාර්යයන් කෙටි කාලයකට ප්‍රමාද කළා.
-3. libraryUsers සහ sitePresence writes දෙක එකිනෙකට පසුපස නොව parallel ලෙස කරනවා.
+මෙම වෙනස්කම් නිසා public visitor කෙනෙකුට site app එක සහ Firestore data scripts අනවශ්‍ය ලෙස download නොවේ. නමුත් static hosting එකක HTML source එක server-side සඟවන්නේ නැත. Firebase Firestore Rules මගින් data access Admin-only කර ඇත.
 
-INSTALL:
-1. ZIP එක Extract කරන්න.
-2. GitHub repository root එකේ app.js පමණක් Replace කරන්න.
-3. Commit changes කරන්න.
-4. Cloudflare deployment අවසන් වූ පසු Ctrl+F5 කරන්න.
-
-firebase-config.js, firestore.rules, HTML, CSS වෙනස් කරන්න එපා.
-
-NOTE:
-පළමු වරට භාවිතා කරන browser එකකට Firestore වෙතින් lessons මුල් වරට ලබාගැනීමට network request එකක් තවමත් අවශ්‍යයි. මෙම fix එක duplicate collection download එක ඉවත් කර, login අවස්ථාවේ අනවශ්‍ය database වැඩ අඩු කරයි. මෙය live Firebase project එකකින් end-to-end පරීක්ෂා කර නැත.
+Install කිරීම සඳහා INSTALL-SI.txt සහ FIREBASE-ADMIN-ONLY-INSTALL-SI.txt අනුගමනය කරන්න.

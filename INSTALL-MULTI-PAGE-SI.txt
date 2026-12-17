@@ -1,65 +1,19 @@
-GNS CLASS LIBRARY — FULL-PAGE UPDATE
-===================================
+GNS CLASS LIBRARY — MULTI-PAGE ADMIN-ONLY VERSION
 
-මෙම ZIP එකෙන් කලින් popup/window වගේ පෙනුණු කොටස් ඉවත් කරලා, එක් එක් අංගය වෙනම සාමාන්‍ය website page එකක් ලෙස පෙන්වයි. පිටුවේ content එක වටා අමතර dialog frame එකක් හෝ X close button එකක් නැහැ. Header එකේ navigation සහ අවශ්‍ය Back to Library links භාවිතා කර පිටු අතර ගමන් කළ හැකියි.
+මෙම site එකේ pages:
+- index.html — Home / Maintenance screen
+- library.html — Library
+- subjects.html — Subjects
+- main-playlist.html — Main Playlist
+- playlist.html — Playlist
+- watch.html — Watch video
+- unlock-video.html — Unlock video
+- about.html — About
+- add-video.html — Admin video upload
+- login.html — Admin login පමණයි
 
-Pages:
-- index.html          — Home
-- library.html        — Class video library
-- subjects.html       — Subjects
-- about.html          — About
-- login.html          — Login / Register
-- add-video.html      — Admin video upload form
-- main-playlist.html  — Main Playlist full page
-- playlist.html       — Playlist videos full page
-- unlock-video.html   — Locked video password page
-- watch.html          — Full video player page
+Admin email: niwansathsara76@gmail.com
 
-මෙවර නිවැරදි කළ දේ:
-1. Main Playlist සහ Playlist පිටු fullscreen page layout එකක් ලෙස වෙනස් කළා. කලින් තිබූ අඳුරු backdrop, dialog/card frame, X Close බොත්තම් ඉවත් කළා.
-2. Login, Add Video, Unlock Video සහ Watch Video පිටුත් popup එකක් වගේ නොපෙනෙන page layout එකකට වෙනස් කළා. ඒ පිටුවල X close icons ඉවත් කළා.
-3. Main Playlist / Playlist load වන විට සාමාන්‍ය වේගවත් සම්බන්ධතාවයකදී Loading පණිවිඩය ක්ෂණිකව නොපෙන්වයි. දත්ත ලැබීමට තත්පර 0.9කට වඩා ගියොත් පමණක් Loading පෙන්වයි. දත්ත එන්න කලින් වැරදියට "Not Found" පෙන්වීම නවතා ඇත.
-4. දත්ත සාර්ථකව ලැබුණු පසුවත් playlist එක සැබෑවටම නොමැති නම් පමණක් "Not Found" පෙන්වයි.
-5. Video player පිටුවට යන විටත් video data source එක සූදානම් වන තුරු වැරදි ලෙස video not found ලෙස තීරණය නොකරයි.
-6. Home page එකේ scroll-reveal animation එක සහ අනෙක් content pages වල animation එක එකම slow-rise style එකෙන් සකස් කර ඇත. Home hero සහ scroll-reveal animation duration එක තත්පර 0.3යි. Mobile scrolling සහ Playlist list layout එකත් update කර ඇත.
-7. Full-page routes වල background එක click කළා කියලා page එක වසා හෝ ආපසු හරවා යවන්නේ නැහැ. පිටුවේ Cancel / Back links පමණක් භාවිතා කළ හැකියි.
+Admin එක වරක් login කළ පසු Browser Local Persistence නිසා අනෙක් pages වෙත යන විට නැවත login අවශ්‍ය නැත. වෙනත් email සියල්ල sign out කර maintenance screen එක පෙන්වයි. Register option එක නොමැත.
 
-GITHUB PAGES INSTALL
---------------------
-1. ZIP එක Extract කරන්න.
-2. GitHub → Niwansathsara/GNSCL repository එකේ root folder එක විවෘත කරන්න.
-3. ZIP එකේ පහත files repository root එකට upload කර existing files replace කරන්න:
-   - index.html, app.js, styles.css, video-lock.css, scroll-reveal.js
-   - library.html, subjects.html, about.html
-   - login.html, add-video.html
-   - main-playlist.html, playlist.html, watch.html, unlock-video.html
-   - gns-logo.svg, apple-touch-icon.png, og-preview.png
-   - INSTALL-MULTI-PAGE-SI.txt, README.md
-4. Commit changes කරන්න. GitHub Pages deploy වුණාට පස්සේ website එක Ctrl + F5 කර බලන්න.
-
-FIREBASE / VIDEO DATA ගැන වැදගත්
---------------------------------
-- Firestore තුළ දැනට තිබෙන video documents ZIP එක upload කිරීමෙන් මැකෙන්නේ නැහැ. `videos.json` එක ZIP එකට ඇතුළත් කර නැහැ; ඒ නිසා ඔබගේ පවතින video catalogue file එක overwrite වන්නේ නැහැ.
-- Firebase Authentication login system එක භාවිතා කිරීමට firebase-config.js අවශ්‍යයි.
-- මේ ZIP එකේ firebase-config.js ගොනුව කලින් ලබාදුන් GNSCL source එකේ `gnscl-1291a` project settings සහ admin email අඩංගු කරයි.
-- ඔබගේ දැනට deploy කර ඇති website එක වෙනත් Firebase project එකක් භාවිතා කරනවා නම්, ZIP එකේ firebase-config.js එකෙන් ඔබගේ දැනට තිබෙන file එක replace නොකරන්න. ඔබගේ දැනට වැඩ කරන firebase-config.js එකම තබාගන්න.
-- Firestore Rules වෙනස් වී තිබේ නම් පමණක් Firebase Console → Firestore Database → Rules වෙත ගොස් ZIP එකේ firestore.rules code එක පරීක්ෂා කර Publish කරන්න. GitHub වෙත upload කිරීමෙන් Firestore Rules ස්වයංක්‍රීයව publish වෙන්නේ නැහැ.
-- ඔබගේ GitHub repository එකේ දැනට තිබෙන GitHub Pages Actions workflow එක වෙනස් කිරීමට අවශ්‍ය නැහැ.
-
-පරීක්ෂා කිරීම්
--------------
-- app.js සහ scroll-reveal.js JavaScript syntax පරීක්ෂා කර ඇත.
-- සියලු HTML pages වල local file links සහ duplicate IDs පරීක්ෂා කර ඇත.
-- styles.css CSS syntax පරීක්ෂා කර ඇත.
-- Firebase live login / live Firestore access මෙහිදී ඔබගේ account එකෙන් සත්‍යාපනය කර නැත.
-
-
-අමතර mobile update: `Less searching. More understanding.` tagline එක මැදට සමබර කර ඇත. Mobile හි Playlist page එක Main Playlist එකේ ආකාරයට compact list එකක් ලෙස පෙන්වයි. Mobile vertical scrolling සඳහා තිබූ body overflow/position ගැටලු නිවැරදි කර ඇත.
-
-
-වේගය වැඩි කිරීමේ අමතර වෙනස්කම්:
-- එකම browser tab එකේ කලින් load කළ video catalogue එක Firebase user account එක අනුව වෙන් කර session එක තුළ විනාඩි 30ක් තබයි. ඊළඟ page එකේ ඒවා ඉක්මනින් පෙන්වන අතර Firestore අලුත් දත්ත පසුබිමේ update කරයි. Sign out / account change කළ විට එම cache එක මකා දමයි.
-- YouTube thumbnails සඳහා සැහැල්ලු mqdefault image භාවිතා කරයි; පහළ thumbnails අවශ්‍ය වෙන තුරු load නොකරයි. මුල්ම previews දෙක පමණක් ඉක්මනින් load කරයි.
-- Google Fonts initial page paint එක නවත්වන්නේ නැති ලෙස load කරයි. Firebase modules කලින් preload කරයි.
-- Admin-only member counters Home page එකේදී පමණක් subscribe කරයි; live presence heartbeat එක අනෙක් පිටුවලත් ක්‍රියාත්මකයි.
-- සැබෑ YouTube video stream එකේ වේගය තවමත් userගේ internet connection එක හා YouTube service එක මත රඳා පවතී.
+Install කිරීමට FIREBASE-ADMIN-ONLY-INSTALL-SI.txt කියවන්න.

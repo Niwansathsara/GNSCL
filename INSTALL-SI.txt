@@ -1,8 +1,11 @@
-GNS CLASS LIBRARY — INSTALL
+GNS CLASS LIBRARY — ADMIN-ONLY UPDATE
 
-1. Extract this ZIP.
-2. Upload the website files to the root of the existing GNSCL GitHub repository and replace the old files. Commit changes.
-3. Keep the Firebase project configuration already used by the live site.
-4. IMPORTANT: Firebase Console → Firestore Database → Rules: paste the complete firestore.rules file from this ZIP and Publish. GitHub upload alone does not publish Firestore Rules.
-5. After site deployment, open the site and press Ctrl + F5. Sign in using the verified Admin account.
-6. See UPDATE-REPORT-SI.txt for photo placement and troubleshooting.
+1. ZIP එක extract කරන්න.
+2. මෙම ZIP එකේ ඇතුළත ඇති සියලුම website files දැනට භාවිත කරන GNSCL GitHub repository එකේ root එකට upload කර පැරණි files replace කරන්න. Commit කරන්න.
+3. දැනට භාවිත කරන Firebase project එක සහ firebase-config.js values වෙනස් නොකරන්න.
+4. අනිවාර්යයෙන් Firebase Console → Firestore Database → Rules වෙත ගොස් මෙම ZIP එකේ firestore.rules file එකේ සම්පූර්ණ code එක Paste කර Publish කරන්න. GitHub upload කළ පමණින් Firebase Rules Publish වෙන්නේ නැහැ.
+5. Website deploy වූ පසු Ctrl + F5 කර refresh කරන්න. niwansathsara76@gmail.com යන verified Admin email එකෙන් පමණක් Login වන්න.
+6. අනෙක් email වලින් Login වීමට උත්සාහ කළොත් account එක Sign out කර “Website is temporarily unavailable due to a system update.” පණිවිඩය පෙන්වයි.
+7. Register option සහ custom photo upload option ඉවත් කර ඇත. Admin තහවුරු වූ පසුව පමණක් ප්‍රධාන Class Library app එක සහ Firestore load වේ.
+
+වැදගත්: website code එක පැරණි Firebase Authentication user records ස්වයංක්‍රීයව delete කරන්නේ නැහැ. එහෙත් අනෙක් accounts website එකට ඇතුළු වීමට ඉඩ නොදෙන අතර Firestore Rules ද ඔවුන්ට දත්ත access කිරීම වළක්වයි. අවශ්‍ය නම් Firebase Console → Authentication → Users වෙතින් පැරණි accounts වෙනම delete කළ හැක.

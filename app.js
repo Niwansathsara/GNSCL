@@ -1,17 +1,15 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
+import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js";
 import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
   setPersistence,
   browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
-import { getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
 (() => {
@@ -27,7 +25,6 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   const routeFilename = (window.location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const routeFromFile = Object.keys(routeFiles).find((key) => routeFiles[key] === routeFilename) || 'home';
   const pageRoute = document.body.dataset.pageRoute || routeFromFile;
-  const protectedRoutes = new Set(['library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video', 'add-video']);
   let routeActionKey = '';
 
   function routeUrl(route, params = {}) {
@@ -101,14 +98,33 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let auth = null;
   let db = null;
   let authPersistencePromise = Promise.resolve();
+  let firestoreSdkPromise = null;
+  let getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp;
+
+  async function ensureFirestoreReady() {
+    if (db) return db;
+    if (!firebaseApp) throw new Error('Firebase app is not configured.');
+    if (!firestoreSdkPromise) {
+      firestoreSdkPromise = (async () => {
+        const sdk = await import('https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js');
+        ({ getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, serverTimestamp } = sdk);
+        db = getFirestore(firebaseApp);
+        return db;
+      })().catch((error) => {
+        firestoreSdkPromise = null;
+        throw error;
+      });
+    }
+    return firestoreSdkPromise;
+  }
   if (firebaseConfigured) {
-    firebaseApp = initializeApp(firebaseConfig);
+    firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(firebaseApp);
     // Explicitly persist sign-in across every HTML route and browser refresh.
     authPersistencePromise = setPersistence(auth, browserLocalPersistence).catch((error) => {
       console.warn('Browser local auth persistence could not be set; keeping Firebase default persistence.', error);
     });
-    db = getFirestore(firebaseApp);
+    // Firestore is intentionally deferred until the verified Admin is confirmed.
   }
 
   const VIDEO_STORAGE = 'gns-class-library-local-v1';
@@ -156,7 +172,6 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     toast: document.getElementById('toast'),
     toastText: document.getElementById('toastText'),
     importFile: document.getElementById('importFile'),
-    catalogCoverInput: document.getElementById('catalogCoverInput'),
     userAuthBtn: document.getElementById('userAuthBtn'),
     userAccountWrap: document.getElementById('userAccountWrap'),
     userAccountBtn: document.getElementById('userAccountBtn'),
@@ -172,21 +187,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let resolveInitialAuthState;
   let initialAuthStateReady = false;
   const initialAuthState = new Promise((resolve) => { resolveInitialAuthState = resolve; });
-  const catalogCoverCache = new Map();
-  const catalogCoverRequests = new Map();
-  // Keep a small set of recent compressed photos between HTML page loads.
-  try {
-    const savedCatalogCovers = JSON.parse(sessionStorage.getItem('gns-catalog-cover-cache-v1') || '{}');
-    Object.entries(savedCatalogCovers).slice(-18).forEach(([key, value]) => {
-      if (/^(playlist|main)--/.test(key) && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,') && value.length <= 65000) {
-        catalogCoverCache.set(key, value);
-      }
-    });
-  } catch (_) { /* Optional page-to-page cover cache. */ }
-  let selectedCatalogCoverKey = null;
   let firestoreUnsubscribe = null;
-  let publicLibraryStatsUnsubscribe = null;
-  let publicLibraryStats = null;
   let hasLoadedSharedVideos = false;
   // Do not show a "not found" message until the first video source has settled.
   // Playlist pages are populated asynchronously by Firestore (or videos.json).
@@ -320,42 +321,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     render();
   }
 
-  function startPublicLibraryStatsListener() {
-    if (!db || publicLibraryStatsUnsubscribe) return;
-    // Only this aggregate document is publicly readable; it contains counts, not video records or emails.
-    publicLibraryStatsUnsubscribe = onSnapshot(doc(db, 'publicStats', 'library'), (snapshot) => {
-      publicLibraryStats = snapshot.exists() ? snapshot.data() : null;
-      render();
-    }, (error) => {
-      console.error('Public library summary could not load:', error);
-      publicLibraryStats = null;
-      render();
-    });
-  }
-
-  async function publishPublicLibraryStats(videos = sharedVideos) {
-    if (!db || !isAdmin) return;
-    const subjects = new Set(
-      videos.map((video) => String(video.subject || 'Other').trim()).filter(Boolean)
-    );
-    try {
-      // Publish counts only. Never place titles, URLs, account IDs, or email addresses in this public document.
-      await setDoc(doc(db, 'publicStats', 'library'), {
-        videoCount: videos.length,
-        subjectCount: subjects.size,
-        updatedAt: serverTimestamp()
-      });
-    } catch (error) {
-      console.error('Could not update public library counters:', error);
-    }
-  }
-
   function startFirestoreListener() {
     if (!db || !currentUser) return;
     if (firestoreUnsubscribe) {
-      if (isAdmin && hasLoadedSharedVideos) {
-        publishPublicLibraryStats(sharedVideos);
-      }
       return;
     }
 
@@ -378,8 +346,6 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       videoSourceLoadError = false;
       writeSharedVideoCache(cacheUserId, sharedVideos);
       render();
-      // An authorised Admin's first load also seeds the public summary with the existing real counts.
-      if (isAdmin && !snapshot.metadata?.fromCache) publishPublicLibraryStats(sharedVideos);
     }, (error) => {
       console.error('Firestore read failed:', error);
       hasResolvedVideoSource = true;
@@ -514,9 +480,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     updateMemberStats();
 
     try {
-      // Store only the Firebase UID as the document ID and a timestamp. No email is copied into Firestore.
-      // A user can write only their own UID document; only Admin can list/read the collection.
-      // Merge avoids adding duplicate records and the collection size counts unique accounts.
+      // Store the administrator UID and a timestamp for the Admin-only member dashboard.
+      // Firestore Rules deny all non-admin reads and writes to this collection.
       await setDoc(doc(db, 'libraryUsers', user.uid), {
         createdAt: serverTimestamp()
       }, { merge: true });
@@ -530,7 +495,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
     if (memberStatsUid !== user.uid || !currentUser || currentUser.uid !== user.uid) return;
 
-    // Every signed-in account contributes a UID-only presence heartbeat. Only Admin subscribes to all records.
+    // Only the verified administrator contributes to and reads the protected presence dashboard.
     if (isAdmin && pageRoute === 'home') startAdminMemberCountListeners(user);
 
     presenceHeartbeatTimer = setInterval(() => {
@@ -550,6 +515,27 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     }
     updateMemberStats();
   });
+
+  const ACCESS_DENIED_MESSAGE = 'Website is temporarily unavailable due to a system update.';
+  const maintenanceGate = document.getElementById('maintenanceGate');
+
+  function isAuthorizedAdmin(user) {
+    return Boolean(user)
+      && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
+      && user.emailVerified === true;
+  }
+
+  function updateMaintenanceGate() {
+    if (maintenanceGate) maintenanceGate.classList.toggle('hidden', !isAdmin);
+    document.body.classList.toggle('site-admin-authenticated', isAdmin);
+  }
+
+  function showAccessDeniedAndReturnHome() {
+    setUserAuthMessage(ACCESS_DENIED_MESSAGE);
+    window.setTimeout(() => {
+      if (pageRoute === 'login' && !isAdmin) goToRoute('home', {}, true);
+    }, 1100);
+  }
 
   function applyAdminControls() {
     document.querySelectorAll('[data-admin-only]').forEach((element) => {
@@ -574,50 +560,51 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
 
   async function initializeAdminAccess() {
     applyAdminControls();
+    updateMaintenanceGate();
 
     if (!firebaseConfigured || !auth) {
       if (!initialAuthStateReady) {
         initialAuthStateReady = true;
         resolveInitialAuthState(null);
       }
-      loadSharedVideos();
       if (pageRoute === 'login') {
         userAuthModal?.classList.remove('hidden');
-        setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
-      } else if (protectedRoutes.has(pageRoute)) {
-        notify('Library access needs Firebase Authentication. Please contact the site owner.');
-        if (pageRoute !== 'home') goToRoute('home', {}, true);
+        setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before the administrator can sign in.');
       }
+      updateMaintenanceGate();
       return;
     }
 
-    // Wait until Firebase has restored the locally persisted user before any route guard runs.
+    // Restore the same browser-local Admin session on every HTML page before deciding access.
     await authPersistencePromise;
 
-    // Only Home needs the public aggregate; avoid an unnecessary listener on every route.
-    if (pageRoute === 'home') startPublicLibraryStatsListener();
-
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
       const previousUser = currentUser;
       const previousAdmin = isAdmin;
-      const wasSignedIn = Boolean(previousUser);
       if (previousUser && (!user || previousUser.uid !== user.uid)) clearSharedVideoCache(previousUser.uid);
-      if (user) {
-        try {
-          const cachedUid = sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
-          if (cachedUid && cachedUid !== user.uid) clearSharedVideoCache(cachedUid);
-        } catch (_) { /* Session storage may be unavailable. */ }
+
+      // Any other Firebase account is immediately signed out and never gets the site UI or data.
+      if (user && !isAuthorizedAdmin(user)) {
+        currentUser = null;
+        isAdmin = false;
+        stopFirestoreListener();
+        stopMemberStats();
+        applyAdminControls();
+        updateMaintenanceGate();
+        if (!initialAuthStateReady) {
+          initialAuthStateReady = true;
+          resolveInitialAuthState(null);
+        }
+        if (pageRoute === 'login') setUserAuthMessage(ACCESS_DENIED_MESSAGE);
+        try { await signOut(auth); } catch (error) {
+          console.warn('Could not clear a non-admin Firebase session:', error);
+        }
+        return;
       }
-      if (!user) {
-        try {
-          const cachedUid = sessionStorage.getItem(SHARED_VIDEO_CACHE_ACTIVE_UID);
-          if (cachedUid) clearSharedVideoCache(cachedUid);
-        } catch (_) { /* Session storage may be unavailable. */ }
-      }
+
       currentUser = user || null;
-      isAdmin = Boolean(user)
-        && String(user.email || '').trim().toLowerCase() === normalizedAdminEmail
-        && user.emailVerified === true;
+      isAdmin = isAuthorizedAdmin(currentUser);
+
       if (previousAdmin && !isAdmin) {
         els.videoFrame.src = '';
         els.playerModal.classList.add('hidden');
@@ -628,59 +615,58 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
       }
 
       applyAdminControls();
+      updateMaintenanceGate();
+
       if (!initialAuthStateReady) {
         initialAuthStateReady = true;
         resolveInitialAuthState(currentUser);
       }
 
-      if (currentUser) {
-        // Only lesson routes need the full collection; the verified admin Home view also
-        // reads it to keep the public aggregate counters seeded and up to date.
-        const needsLessonData = ['library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video'].includes(pageRoute);
-        if (needsLessonData || (pageRoute === 'home' && isAdmin)) startFirestoreListener();
-        startMemberStats(currentUser);
-        if (pageRoute === 'login') {
-          goToLoginDestinationIfReady();
-        }
-        if (pendingPageAfterAuth) {
-          const requestedPage = pendingPageAfterAuth;
-          pendingPageAfterAuth = null;
-          if (pendingFromInitialHash) {
-            pendingFromInitialHash = false;
-            showPage(requestedPage, { push: false, scroll: true });
-          } else if (userInitiatedAuthInProgress) {
-            // A new sign-in/register just completed: stay on Home until Explore is clicked again.
-            userInitiatedAuthInProgress = false;
-          } else {
-            // The visitor was already signed in when they clicked Explore; honour that click.
-            if (pendingSubjectAfterAuth) {
-              selectedSubject = pendingSubjectAfterAuth;
-              pendingSubjectAfterAuth = null;
-            }
-            userAuthModal?.classList.add('hidden');
-            document.body.style.overflow = '';
-            showPage(requestedPage, { push: true, scroll: true });
-          }
-        }
-      } else {
+      if (!currentUser) {
         stopFirestoreListener();
         stopMemberStats();
-        if (protectedRoutes.has(pageRoute) && pageRoute !== 'login') {
-          // A direct signed-out visit needs login; an intentional sign-out returns straight Home.
-          if (wasSignedIn) goToRoute('home', {}, true);
-          else sendToLogin(currentRelativeUrl());
-          return;
-        }
         if (pageRoute === 'login') {
           userAuthModal?.classList.remove('hidden');
-          setUserAuthMode(routeParams.get('mode') === 'register' ? 'register' : 'login');
+          setUserAuthMode('login');
         }
-        if (currentPage === 'library' && pageRoute !== 'login') {
-          showPage('home', { push: true, scroll: true });
-        }
-        if (pendingPageAfterAuth) {
+        // All non-login pages stay behind the maintenance screen until Admin signs in.
+        if (pageRoute !== 'login') render();
+        return;
+      }
+
+      try {
+        await ensureFirestoreReady();
+      } catch (error) {
+        console.error('Admin Firestore SDK could not be loaded:', error);
+        notify('The Admin account is signed in, but the library database could not be loaded. Check the internet connection.');
+      }
+
+      // Only start the data listeners needed by this page. Non-admin visitors never download Firestore.
+      const needsLessonData = ['home', 'library', 'subjects', 'main-playlist', 'playlist', 'watch', 'unlock-video'].includes(pageRoute);
+      if (needsLessonData && db) startFirestoreListener();
+      if (pageRoute === 'home' && db) startMemberStats(currentUser);
+
+      if (pageRoute === 'login') {
+        goToLoginDestinationIfReady();
+        return;
+      }
+
+      if (pendingPageAfterAuth) {
+        const requestedPage = pendingPageAfterAuth;
+        pendingPageAfterAuth = null;
+        if (pendingFromInitialHash) {
           pendingFromInitialHash = false;
-          openUserAuthModal('login', pendingPageAfterAuth, true);
+          showPage(requestedPage, { push: false, scroll: true });
+        } else if (userInitiatedAuthInProgress) {
+          userInitiatedAuthInProgress = false;
+        } else {
+          if (pendingSubjectAfterAuth) {
+            selectedSubject = pendingSubjectAfterAuth;
+            pendingSubjectAfterAuth = null;
+          }
+          userAuthModal?.classList.add('hidden');
+          document.body.style.overflow = '';
+          showPage(requestedPage, { push: true, scroll: true });
         }
       }
 
@@ -810,7 +796,7 @@ const mainPlaylist = (() => {
 
   function getArt(subject) { return SUBJECT_ART[subject] || SUBJECT_ART.Other; }
 
-  function thumbnailMarkup(video, prioritize = false, sharedPlaylistCoverKey = '') {
+  function thumbnailMarkup(video, prioritize = false) {
     const videoId = getYoutubeId(video.url);
     const art = getArt(video.subject);
     const locked = hasVideoPasswordLock(video);
@@ -825,114 +811,13 @@ const mainPlaylist = (() => {
     if (videoId) {
       const loading = prioritize ? 'eager' : 'lazy';
       const priority = prioritize ? 'high' : 'low';
-      const sharedCover = sharedPlaylistCoverKey ? catalogCoverImageMarkup(sharedPlaylistCoverKey) : '';
       const youtubeThumb = `<img class="youtube-thumbnail ${locked ? 'video-password-locked-media' : ''}" loading="${loading}" decoding="async" fetchpriority="${priority}" width="320" height="180" src="https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg" alt="" onerror="this.classList.add('hidden');this.nextElementSibling?.classList.remove('hidden')" />`;
-      return `${sharedCover}${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
+      return `${youtubeThumb}<div class="thumb-subject-art ${art.cls} fallback-art hidden${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
     }
     return `<div class="thumb-subject-art ${art.cls}${blurredClass}"><span class="thumb-equation">${safeText(art.symbol)}</span></div>${lockOverlay}`;
   }
 
-  function canvasBlob(canvas, quality) {
-    return new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('The browser could not compress this photo.')), 'image/jpeg', quality);
-    });
-  }
-
-  async function compressPlaylistPhoto(file) {
-    if (!(file instanceof File) || !file.size) return '';
-    if (file.size > 15 * 1024 * 1024) {
-      throw new Error('Choose a photo smaller than 15 MB. It will be compressed automatically.');
-    }
-
-    // Decode once, then try a few predictable JPEG sizes/qualities. The previous
-    // compressor stopped after ten attempts and could never go below 320x180,
-    // so detailed phone photos often failed before they were uploaded.
-    let bitmap = null;
-    let sourceImage = null;
-    let sourceWidth = 0;
-    let sourceHeight = 0;
-    try {
-      if (typeof createImageBitmap === 'function') {
-        bitmap = await createImageBitmap(file);
-        sourceWidth = bitmap.width;
-        sourceHeight = bitmap.height;
-      } else {
-        sourceImage = await new Promise((resolve, reject) => {
-          const objectUrl = URL.createObjectURL(file);
-          const image = new Image();
-          image.onload = () => { URL.revokeObjectURL(objectUrl); resolve(image); };
-          image.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('decode')); };
-          image.src = objectUrl;
-        });
-        sourceWidth = sourceImage.naturalWidth;
-        sourceHeight = sourceImage.naturalHeight;
-      }
-    } catch (_) {
-      throw new Error('This photo format could not be opened by this browser. Please choose a JPG, PNG or WEBP photo.');
-    }
-
-    if (!sourceWidth || !sourceHeight) {
-      bitmap?.close?.();
-      throw new Error('The selected photo has invalid dimensions. Please choose another photo.');
-    }
-
-    const contextCanvas = document.createElement('canvas');
-    const context = contextCanvas.getContext('2d', { alpha: false });
-    if (!context) {
-      bitmap?.close?.();
-      throw new Error('Photo processing is not available in this browser.');
-    }
-
-    const maxDimensions = [720, 640, 560, 480, 400, 340, 280, 220, 180];
-    const qualityLevels = [0.72, 0.56, 0.42];
-    const maxBlobBytes = 46 * 1024;
-    let blob = null;
-
-    try {
-      compressionAttempts:
-      for (const maxDimension of maxDimensions) {
-        // Scale width and height together to preserve the original aspect ratio.
-        const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
-        const width = Math.max(1, Math.round(sourceWidth * scale));
-        const height = Math.max(1, Math.round(sourceHeight * scale));
-        contextCanvas.width = width;
-        contextCanvas.height = height;
-        context.fillStyle = '#ffffff';
-        context.fillRect(0, 0, width, height);
-        context.drawImage(bitmap || sourceImage, 0, 0, width, height);
-
-        for (const quality of qualityLevels) {
-          blob = await canvasBlob(contextCanvas, quality);
-          if (blob && blob.size <= maxBlobBytes) break compressionAttempts;
-        }
-      }
-    } finally {
-      bitmap?.close?.();
-    }
-
-    if (!blob || blob.size > maxBlobBytes) {
-      const error = new Error('This image could not be reduced enough for the small photo upload limit. Try a smaller or cropped JPG photo.');
-      error.code = 'photo/compression-failed';
-      throw error;
-    }
-
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('The compressed photo could not be prepared.'));
-      reader.readAsDataURL(blob);
-    });
-    // Keep the base64 data URL comfortably below the Firestore rule's string
-    // size ceiling (70,000 characters) and the document-size limit.
-    if (!dataUrl.startsWith('data:image/jpeg;base64,') || dataUrl.length > 65000) {
-      const error = new Error('The compressed photo is still too large to upload. Please choose a smaller or cropped photo.');
-      error.code = 'photo/compression-failed';
-      throw error;
-    }
-    return dataUrl;
-  }
-
-  function renderVideoCard(video, index, sharedPlaylistCoverKey = '') {
+  function renderVideoCard(video, index) {
     const teacher = video.teacher || 'Class resource';
     const teacherInitial = teacher.trim().charAt(0).toUpperCase() || 'G';
     const isSaved = saved.has(video.id);
@@ -943,7 +828,7 @@ const mainPlaylist = (() => {
     const localDelete = isAdmin ? `<div class="card-admin-actions"><button class="delete-local" data-delete="${safeText(video.id)}" type="button">Remove video</button></div>` : '';
     return `<article class="video-card" style="animation-delay:${Math.min(index * 45, 240)}ms">
       <div class="video-thumbnail${hasVideoPasswordLock(video) ? ' has-video-password-lock' : ''}" data-play="${safeText(video.id)}" aria-label="Play ${safeText(video.title)}">
-        ${thumbnailMarkup(video, index < 2, sharedPlaylistCoverKey)}
+        ${thumbnailMarkup(video, index < 2)}
         <span class="thumb-overlay"><span class="thumb-play">▶</span></span>
         <span class="video-top-badges"><span class="category-badge">${safeText(subject.toUpperCase())}</span><button class="bookmark-button ${isSaved ? 'saved' : ''}" data-save="${safeText(video.id)}" type="button" aria-label="${isSaved ? 'Remove saved video' : 'Save video'}" aria-pressed="${isSaved}">${isSaved ? '♥' : '♡'}</button></span>
         ${sourceBadge}
@@ -1013,211 +898,6 @@ const mainPlaylist = (() => {
       const count = subjectCounts.get(subject) || 0;
       node.textContent = `${count} ${count === 1 ? 'lesson' : 'lessons'}`;
     });
-  }
-
-  function catalogCoverKey(scope, ...parts) {
-    const normalized = parts.map((part) => String(part || '').trim().replace(/\s+/g, ' ').toLowerCase());
-    return `${scope}--${encodeURIComponent(normalized.join('::'))}`;
-  }
-
-  function isCatalogPhotoKey(key) {
-    return typeof key === 'string' && /^(playlist|main)--/.test(key);
-  }
-
-  function catalogCoverImageMarkup(key) {
-    // A session-cached image is put in the HTML immediately to prevent a
-    // thumbnail flash after refresh. Otherwise the image is loaded lazily.
-    const cachedPhoto = catalogCoverCache.get(key);
-    const hasCachedPhoto = typeof cachedPhoto === 'string' && cachedPhoto.startsWith('data:image/jpeg;base64,');
-    const imageClass = hasCachedPhoto ? 'catalog-cover-photo' : 'catalog-cover-photo catalog-cover-pending';
-    const source = hasCachedPhoto ? `src="${safeText(cachedPhoto)}"` : '';
-    return `<img class="${imageClass}" data-catalog-cover-key="${safeText(key)}" ${source} alt="" aria-hidden="true" loading="lazy" decoding="async" />`;
-  }
-
-  function persistCatalogCoverCache() {
-    try {
-      const recent = [...catalogCoverCache.entries()]
-        .filter(([key, value]) => isCatalogPhotoKey(key) && typeof value === 'string' && value.startsWith('data:image/jpeg;base64,'))
-        .slice(-16);
-      sessionStorage.setItem('gns-catalog-cover-cache-v1', JSON.stringify(Object.fromEntries(recent)));
-    } catch (_) { /* Cache is optional; Firestore remains the permanent source. */ }
-  }
-
-  function rememberCatalogCover(key, imageData) {
-    if (!isCatalogPhotoKey(key)) return;
-    catalogCoverCache.delete(key);
-    // null means the server confirmed that no photo has been saved for this card.
-    // This prevents an empty cover lookup from repeating on every render/filter change.
-    const safeValue = typeof imageData === 'string' && imageData.startsWith('data:image/jpeg;base64,') ? imageData : null;
-    catalogCoverCache.set(key, safeValue);
-    while (catalogCoverCache.size > 32) catalogCoverCache.delete(catalogCoverCache.keys().next().value);
-    if (safeValue) persistCatalogCoverCache();
-  }
-
-  function catalogCoverButtonMarkup(key, label = 'Add / change photo') {
-    if (!isAdmin || !isCatalogPhotoKey(key)) return '';
-    return `<div class="catalog-cover-admin-actions"><button class="change-cover-button" data-change-catalog-cover="${safeText(key)}" type="button">${safeText(label)}</button></div>`;
-  }
-
-  function applyCatalogCoverToImage(image, dataUrl) {
-    if (!image || !dataUrl) return;
-    if (image.dataset.coverValue === dataUrl && !image.classList.contains('hidden')) return;
-    const frame = image.closest('.playlist-catalog-preview, .video-thumbnail');
-    image.onerror = () => {
-      image.classList.add('hidden');
-      image.dataset.coverApplied = 'no';
-      frame?.querySelector('.youtube-thumbnail')?.classList.remove('hidden');
-    };
-    image.onload = () => {
-      image.dataset.coverApplied = 'yes';
-      image.dataset.coverValue = dataUrl;
-      image.classList.remove('hidden', 'catalog-cover-pending');
-      frame?.querySelectorAll('.youtube-thumbnail, .fallback-art, .catalog-cover-placeholder')
-        .forEach((node) => node.classList.add('hidden'));
-    };
-    // Only switch the visible thumbnail after the new image has decoded.
-    if (image.getAttribute('src') !== dataUrl) image.src = dataUrl;
-    else if (image.complete && image.naturalWidth > 0) image.onload?.();
-  }
-
-  function applyCatalogCoverEverywhere(key, dataUrl) {
-    document.querySelectorAll('img[data-catalog-cover-key]').forEach((image) => {
-      if (image.dataset.catalogCoverKey === key) applyCatalogCoverToImage(image, dataUrl);
-    });
-  }
-
-  async function loadCatalogCover(key) {
-    if (!db || !currentUser || !isCatalogPhotoKey(key)) return null;
-    if (catalogCoverCache.has(key)) return catalogCoverCache.get(key);
-    if (catalogCoverRequests.has(key)) return catalogCoverRequests.get(key);
-
-    const request = (async () => {
-      try {
-        // Server read avoids caching a temporary empty local snapshot as the permanent result.
-        const snapshot = await getDocFromServer(doc(db, 'catalogCovers', key));
-        const imageData = snapshot.exists() ? String(snapshot.data()?.imageData || '') : '';
-        const safeImage = imageData.startsWith('data:image/jpeg;base64,') && imageData.length <= 65000
-          ? imageData
-          : null;
-        rememberCatalogCover(key, safeImage);
-        if (safeImage) applyCatalogCoverEverywhere(key, safeImage);
-        return safeImage;
-      } catch (error) {
-        console.warn('Could not load catalog photo:', key, error);
-        return null;
-      } finally {
-        catalogCoverRequests.delete(key);
-      }
-    })();
-    catalogCoverRequests.set(key, request);
-    return request;
-  }
-
-  const catalogCoverObserver = 'IntersectionObserver' in window
-    ? new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          catalogCoverObserver.unobserve(entry.target);
-          loadCatalogCover(entry.target.dataset.catalogCoverKey);
-        });
-      }, { rootMargin: '240px 0px' })
-    : null;
-
-  function observeCatalogCoverImages(root = document) {
-    if (!root) return;
-    catalogCoverObserver?.disconnect();
-    root.querySelectorAll('img[data-catalog-cover-key]').forEach((image) => {
-      const key = image.dataset.catalogCoverKey;
-      if (!isCatalogPhotoKey(key)) return;
-      if (catalogCoverCache.has(key)) {
-        const cached = catalogCoverCache.get(key);
-        if (cached) applyCatalogCoverToImage(image, cached);
-        return;
-      }
-      if (!db || !currentUser) return;
-      if (catalogCoverObserver) catalogCoverObserver.observe(image);
-      else loadCatalogCover(key);
-    });
-  }
-
-  function chooseCatalogCover(key) {
-    if (!isAdmin || !db || !currentUser || !isCatalogPhotoKey(key)) {
-      notify('Only the verified site administrator can change photos.');
-      return;
-    }
-    selectedCatalogCoverKey = key;
-    els.catalogCoverInput.value = '';
-    els.catalogCoverInput.click();
-  }
-
-  function friendlyPhotoSaveError(error) {
-    const code = String(error?.code || '').toLowerCase();
-    if (code === 'photo/compression-failed') {
-      return `Photo NOT saved: ${error?.message || 'The image could not be compressed.'}`;
-    }
-    if (code.includes('permission-denied')) {
-      return 'Photo NOT saved: Firebase permission-denied. Publish the photo rules in Firebase Console (Firestore → Rules), then sign in again.';
-    }
-    if (code.includes('unauthenticated')) return 'Photo NOT saved: Admin login expired. Sign out and sign in again.';
-    if (code.includes('unavailable') || code.includes('deadline-exceeded') || code.includes('network-request-failed')) return 'Photo NOT saved: Firebase connection failed. Check internet and retry.';
-    if (code.includes('resource-exhausted') || code.includes('invalid-argument')) return 'Photo NOT saved: image data was too large or invalid. Choose another photo.';
-    if (code.includes('failed-precondition')) return 'Photo NOT saved: Firestore database setup is incomplete. Check Firebase Console.';
-    return `Photo NOT saved${code ? ` (${code})` : ''}: ${error?.message || 'unknown error'}. Check Firebase Console → Firestore → Rules.`;
-  }
-
-  async function saveSelectedCatalogCover(file) {
-    const key = selectedCatalogCoverKey;
-    selectedCatalogCoverKey = null;
-    if (!file || !key) return;
-    if (!isAdmin || !db || !currentUser || !isCatalogPhotoKey(key)) {
-      notify('Only the verified site administrator can save photos.');
-      return;
-    }
-
-    let saved = false;
-    try {
-      notify('Preparing photo…');
-      const imageData = await compressPlaylistPhoto(file);
-      if (imageData.length > 65000) throw new Error('Compressed photo is too large. Choose a smaller photo.');
-
-      // Refresh and inspect the exact Firebase token used by Firestore Rules.
-      const tokenResult = await currentUser.getIdTokenResult(true);
-      const tokenEmail = String(tokenResult?.claims?.email || currentUser.email || '').trim().toLowerCase();
-      const tokenVerified = tokenResult?.claims?.email_verified === true || currentUser.emailVerified === true;
-      if (tokenEmail !== normalizedAdminEmail || !tokenVerified) {
-        throw Object.assign(new Error('Sign in with the verified site Admin email before saving photos.'), { code: 'admin/not-authorized' });
-      }
-
-      const coverRef = doc(db, 'catalogCovers', key);
-      // setDoc resolves only after Firestore acknowledges the server write.
-      await setDoc(coverRef, {
-        imageData,
-        updatedAt: serverTimestamp()
-      }, { merge: false });
-
-      // Read from the server (not the local cache) and compare the saved bytes.
-      const confirmed = await getDocFromServer(coverRef);
-      const savedImage = confirmed.exists() ? String(confirmed.data()?.imageData || '') : '';
-      if (!confirmed.exists() || savedImage !== imageData) {
-        throw Object.assign(new Error('Firestore write returned, but the saved image did not match. Please retry.'), { code: 'photo/verification-failed' });
-      }
-
-      rememberCatalogCover(key, savedImage);
-      applyCatalogCoverEverywhere(key, savedImage);
-      saved = true;
-      notify('Photo saved to Firebase. It will remain after refresh.');
-    } catch (error) {
-      console.error('Catalog photo save failed:', { key, code: error?.code, message: error?.message, error });
-      const code = String(error?.code || '').toLowerCase();
-      if (code === 'admin/not-authorized') notify(error.message);
-      else notify(friendlyPhotoSaveError(error));
-    } finally {
-      els.catalogCoverInput.value = '';
-      if (!saved) {
-        // Do not keep an unsaved/optimistic image in the cache.
-        catalogCoverCache.delete(key);
-      }
-    }
   }
 
 function renderPlaylistGroups(videos) {
@@ -1332,7 +1012,6 @@ const mainName = (() => {
       : main.name;
 
     const newest = main.items[0];
-    const mainCoverKey = catalogCoverKey('main', main.subject, main.name);
 
     return `
       <article class="playlist-catalog-card">
@@ -1342,7 +1021,7 @@ const mainName = (() => {
           type="button"
           aria-label="Open ${safeText(title)}"
         >
-          ${newest ? thumbnailMarkup(newest, index < 2, mainCoverKey) : ''}
+          ${newest ? thumbnailMarkup(newest, index < 2) : ''}
           <span class="playlist-catalog-preview-overlay">View playlists ↗</span>
         </button>
 
@@ -1361,7 +1040,6 @@ const mainName = (() => {
               type="button"
             >View playlists ↗</button>
           </div>
-          ${catalogCoverButtonMarkup(mainCoverKey, 'Add / change Main Playlist photo')}
         </div>
       </article>
     `;
@@ -1370,7 +1048,6 @@ const mainName = (() => {
   const lessonCards = activeCategory
     ? activeCategory.lessons.map((lesson, index) => {
         const newest = lesson.items[0];
-        const coverKey = catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, lesson.name);
 
         return `
           <article class="playlist-catalog-card">
@@ -1380,7 +1057,7 @@ const mainName = (() => {
               type="button"
               aria-label="Open ${safeText(lesson.name)}"
             >
-              ${newest ? thumbnailMarkup(newest, index < 2, coverKey) : ''}
+              ${newest ? thumbnailMarkup(newest, index < 2) : ''}
               <span class="playlist-catalog-preview-overlay">View videos ↗</span>
             </button>
 
@@ -1399,7 +1076,6 @@ const mainName = (() => {
                   type="button"
                 >View videos ↗</button>
               </div>
-              ${catalogCoverButtonMarkup(coverKey, 'Add / change Playlist photo')}
             </div>
           </article>
         `;
@@ -1434,10 +1110,6 @@ const mainName = (() => {
     </section>
   ` : '';
 
-  const activePlaylistCoverKey = activeCategory && activeLesson
-    ? catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name)
-    : '';
-
   const lessonPage = activeLesson ? `
     <section class="playlist-route-page" aria-label="Lesson playlist videos">
       <a class="playlist-route-back" href="${routeUrl('main-playlist', { category: activeCategory.key, subject: selectedSubject })}">← Back to Main Playlist</a>
@@ -1447,11 +1119,10 @@ const mainName = (() => {
           <h1>${safeText(activeLesson.name)}</h1>
           <p>Videos in this playlist</p>
           <span class="playlist-route-count">${activeLesson.items.length} videos</span>
-          ${catalogCoverButtonMarkup(catalogCoverKey('playlist', activeCategory.subject, activeCategory.name, activeLesson.name), 'Change Playlist photo')}
         </div>
       </header>
       <div class="playlist-view-grid">
-        ${activeLesson.items.map((video, index) => renderVideoCard(video, index, activePlaylistCoverKey)).join('')}
+        ${activeLesson.items.map((video, index) => renderVideoCard(video, index)).join('')}
       </div>
     </section>
   ` : '';
@@ -1480,22 +1151,10 @@ const mainName = (() => {
     const all = getAllVideos();
     const filtered = currentFilteredVideos();
     renderFilters(all);
-    const publicVideoCount = Number.isInteger(publicLibraryStats?.videoCount)
-      ? publicLibraryStats.videoCount
-      : null;
-    const publicSubjectCount = Number.isInteger(publicLibraryStats?.subjectCount)
-      ? publicLibraryStats.subjectCount
-      : null;
-    const displayedVideoCount = !firebaseConfigured
-      ? all.length
-      : currentUser
-        ? (hasLoadedSharedVideos ? all.length : '…')
-        : (publicVideoCount === null ? '—' : publicVideoCount);
-    const displayedSubjectCount = !firebaseConfigured
-      ? new Set(all.map((video) => video.subject)).size
-      : currentUser
-        ? (hasLoadedSharedVideos ? new Set(all.map((video) => video.subject)).size : '…')
-        : (publicSubjectCount === null ? '—' : publicSubjectCount);
+    const displayedVideoCount = firebaseConfigured && isAdmin && !hasLoadedSharedVideos ? '…' : all.length;
+    const displayedSubjectCount = firebaseConfigured && isAdmin && !hasLoadedSharedVideos
+      ? '…'
+      : new Set(all.map((video) => video.subject)).size;
     const displayedSavedCount = currentUser && hasLoadedSharedVideos
       ? all.filter((video) => saved.has(video.id)).length
       : saved.size;
@@ -1503,7 +1162,6 @@ const mainName = (() => {
     els.statSubjects.textContent = String(displayedSubjectCount);
     els.statSaved.textContent = String(displayedSavedCount);
     els.videoGrid.innerHTML = renderPlaylistGroups(filtered);
-    observeCatalogCoverImages(document);
 
     const libraryRoute = pageRoute === 'library' || pageRoute === 'subjects';
     const waitingForLibraryData = firebaseConfigured && libraryRoute
@@ -1607,12 +1265,12 @@ const mainName = (() => {
     if (pageRoute === 'login') {
       if (currentUser) { goToSafeDestinationAfterLogin(); return; }
       userAuthModal?.classList.remove('hidden');
-      setUserAuthMode(routeParams.get('mode') === 'register' ? 'register' : 'login');
+      setUserAuthMode('login');
       if (!firebaseConfigured) setUserAuthMessage('The site owner needs to finish Firebase Authentication setup before accounts can sign in.');
       return;
     }
 
-    if (protectedRoutes.has(pageRoute) && !currentUser) return;
+    if (!isAdmin) return;
 
     if (pageRoute === 'add-video') {
       if (!isAdmin || !db) {
@@ -1951,7 +1609,6 @@ const mainName = (() => {
     try {
       const batch = writeBatch(db);
       batch.delete(doc(db, 'videos', id));
-      batch.delete(doc(db, 'lessonCovers', id));
       await batch.commit();
       saved.delete(id); storeSaved();
       notify('Video removed from the shared library.');
@@ -1961,14 +1618,11 @@ const mainName = (() => {
     }
   }
 
-  let userAuthMode = 'login';
-
   const userAuthModal = document.getElementById('userAuthModal');
   const userAuthForm = document.getElementById('userAuthForm');
   const userAuthTitle = document.getElementById('userAuthTitle');
   const userAuthDescription = document.getElementById('userAuthDescription');
   const userAuthSubmit = document.getElementById('userAuthSubmit');
-  const userAuthToggle = document.getElementById('userAuthToggle');
   const userAuthCloseIcon = document.getElementById('userAuthCloseIcon');
   const userAuthGoogleBtn = document.getElementById('userAuthGoogleBtn');
   const userAuthReset = document.getElementById('userAuthReset');
@@ -1976,18 +1630,11 @@ const mainName = (() => {
   const userAuthEmail = document.getElementById('userAuthEmail');
   const userAuthPassword = document.getElementById('userAuthPassword');
 
-  function setUserAuthMode(mode) {
-    userAuthMode = mode === 'register' ? 'register' : 'login';
-    const registering = userAuthMode === 'register';
-    userAuthTitle.textContent = registering ? 'Create your account' : 'Login';
-    userAuthDescription.textContent = registering
-      ? 'Create an account to access class playlists.'
-      : 'Sign in to explore your class playlists.';
-    userAuthSubmit.textContent = registering ? 'Create account' : 'Login';
-    userAuthToggle.textContent = registering
-      ? 'Already have an account? Login'
-      : 'New here? Create an account';
-    userAuthPassword.autocomplete = registering ? 'new-password' : 'current-password';
+  function setUserAuthMode() {
+    userAuthTitle.textContent = 'Admin login';
+    userAuthDescription.textContent = 'Sign in with the authorised site administrator email.';
+    userAuthSubmit.textContent = 'Login';
+    userAuthPassword.autocomplete = 'current-password';
     userAuthMessage.textContent = '';
     userAuthMessage.classList.remove('is-error', 'is-success');
   }
@@ -2095,7 +1742,6 @@ const mainName = (() => {
     if (currentUser) goToRoute('library');
     else sendToLogin(routeUrl('library'));
   });
-  userAuthToggle.addEventListener('click', () => setUserAuthMode(userAuthMode === 'login' ? 'register' : 'login'));
   userAuthCloseIcon.addEventListener('click', closeUserAuthModal);
 
   userAuthForm.addEventListener('submit', async (event) => {
@@ -2107,19 +1753,23 @@ const mainName = (() => {
 
     const email = userAuthEmail.value.trim();
     const password = userAuthPassword.value;
+    if (email.toLowerCase() !== normalizedAdminEmail) {
+      showAccessDeniedAndReturnHome();
+      return;
+    }
     userAuthSubmit.disabled = true;
     userInitiatedAuthInProgress = true;
     setUserAuthMessage('');
 
     try {
       await authPersistencePromise;
-      if (userAuthMode === 'register') {
-        await createUserWithEmailAndPassword(auth, email, password);
-        notify('Account created. Click “Explore the library” to continue.');
-      } else {
-        await signInWithEmailAndPassword(auth, email, password);
-        notify('Login successful. Click “Explore the library” to continue.');
+      const credential = await signInWithEmailAndPassword(auth, normalizedAdminEmail, password);
+      if (!isAuthorizedAdmin(credential.user)) {
+        await signOut(auth);
+        showAccessDeniedAndReturnHome();
+        return;
       }
+      notify('Admin login successful.');
       userAuthModal.classList.add('hidden');
       document.body.style.overflow = '';
       userAuthForm.reset();
@@ -2151,11 +1801,16 @@ const mainName = (() => {
     userInitiatedAuthInProgress = true;
     try {
       await authPersistencePromise;
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+      if (!isAuthorizedAdmin(credential.user)) {
+        await signOut(auth);
+        showAccessDeniedAndReturnHome();
+        return;
+      }
       userAuthModal.classList.add('hidden');
       document.body.style.overflow = '';
       if (pageRoute === 'login') goToSafeDestinationAfterLogin();
-      notify('Google sign-in successful.');
+      notify('Admin login successful.');
     } catch (error) {
       userInitiatedAuthInProgress = false;
       console.error('Google sign-in failed:', error);
@@ -2176,13 +1831,12 @@ const mainName = (() => {
       return;
     }
     const email = userAuthEmail.value.trim();
-    if (!email) {
-      setUserAuthMessage('Enter your email address first.');
-      userAuthEmail.focus();
+    if (!email || email.toLowerCase() !== normalizedAdminEmail) {
+      showAccessDeniedAndReturnHome();
       return;
     }
     try {
-      await sendPasswordResetEmail(auth, email);
+      await sendPasswordResetEmail(auth, normalizedAdminEmail);
       setUserAuthMessage('If an account uses this email, password reset instructions have been sent.', 'success');
     } catch (error) {
       console.error('Password reset failed:', error);
@@ -2278,13 +1932,6 @@ els.filters.addEventListener('click', (event) => {
   render();
 });
   els.videoGrid.addEventListener('click', (event) => {
-const changeCatalogCoverButton = event.target.closest('[data-change-catalog-cover]');
-if (changeCatalogCoverButton) {
-  event.preventDefault();
-  event.stopPropagation();
-  chooseCatalogCover(changeCatalogCoverButton.dataset.changeCatalogCover);
-  return;
-}
 const openMain = event.target.closest('[data-open-main-category]');
 if (openMain) {
   try { sessionStorage.setItem('gns-return-main', currentRelativeUrl()); } catch (_) { /* Optional return memory. */ }
@@ -2338,7 +1985,6 @@ if (playButton) {
     goToRoute('library', { subject });
   }));
   els.importFile.addEventListener('change', () => importLibraryFile(els.importFile.files?.[0]));
-  els.catalogCoverInput.addEventListener('change', () => saveSelectedCatalogCover(els.catalogCoverInput.files?.[0]));
 
   // On mobile browsers, a page restored from the back-forward cache can retain
   // an old inline overflow lock from a modal on the previous view. Release it
@@ -2420,7 +2066,7 @@ if (playButton) {
   };
   document.title = routeTitles[pageRoute] || routeTitles.home;
   applyAdminControls();
-  render();
+  if (pageRoute !== 'login') render();
 
   // On phones, some operating systems display typographic UI marks as colorful
   // emoji. Force text presentation for interface symbols only. Desktop is not
