@@ -6,14 +6,15 @@ import {
   onAuthStateChanged,
   setPersistence,
   browserLocalPersistence,
+  signInWithPopup,
   signInWithRedirect,
   signOut
 } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
 import { firebaseConfig, adminEmail } from './firebase-config.js';
 
-const button = document.getElementById('googleAdminLogin');
-const statusEl = document.getElementById('loginStatus');
-const ADMIN_EMAIL = String(adminEmail || '').trim().toLowerCase();
+const loginButton = document.getElementById('googleAdminLogin');
+const statusElement = document.getElementById('loginStatus');
+const configuredAdminEmail = String(adminEmail || '').trim().toLowerCase();
 const GOOGLE_PROVIDER_ID = 'google.com';
 const ALLOWED_PAGES = new Set([
   'index.html', 'library.html', 'subjects.html', 'about.html',
@@ -21,38 +22,35 @@ const ALLOWED_PAGES = new Set([
   'watch.html', 'unlock-video.html'
 ]);
 
-let auth;
-let handlingUser = false;
-let redirectStarted = false;
+let auth = null;
+let busy = false;
 let navigationStarted = false;
-const checkedUsers = new Set();
 
-function showStatus(message, kind = 'info') {
-  if (!statusEl) return;
-  statusEl.textContent = message;
-  statusEl.dataset.kind = kind;
+function canonicalEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  const at = email.lastIndexOf('@');
+  if (at < 1) return email;
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  // Gmail ignores dots in the local part. This accepts only the same Gmail mailbox.
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    return `${local.replace(/\./g, '')}@gmail.com`;
+  }
+  return email;
 }
 
-function destinationAfterLogin() {
-  const fallback = new URL('index.html', window.location.href);
-  const raw = new URLSearchParams(window.location.search).get('next');
-  if (!raw) return fallback.href;
+const allowedAdminIdentity = canonicalEmail(configuredAdminEmail);
 
-  try {
-    const target = new URL(raw, window.location.href);
-    const basePath = new URL('.', window.location.href).pathname;
-    const file = target.pathname.split('/').pop();
-    if (
-      target.origin === window.location.origin &&
-      target.pathname.startsWith(basePath) &&
-      ALLOWED_PAGES.has(file)
-    ) {
-      return `${target.pathname}${target.search}${target.hash}`;
-    }
-  } catch (error) {
-    console.warn('Invalid post-login destination; using the home page.', error);
-  }
-  return fallback.href;
+function setStatus(message, type = 'info') {
+  if (!statusElement) return;
+  statusElement.textContent = message;
+  statusElement.dataset.kind = type;
+}
+
+function setBusy(value) {
+  busy = value;
+  if (loginButton) loginButton.disabled = value;
+  if (loginButton) loginButton.setAttribute('aria-busy', String(value));
 }
 
 function hasGoogleProvider(user) {
@@ -60,114 +58,182 @@ function hasGoogleProvider(user) {
     user.providerData.some((provider) => provider.providerId === GOOGLE_PROVIDER_ID);
 }
 
-async function verifyAdminAndContinue(user) {
-  if (!user || handlingUser || navigationStarted || checkedUsers.has(user.uid)) return;
-  handlingUser = true;
-  checkedUsers.add(user.uid);
-  if (button) button.disabled = true;
-  showStatus('Checking the Google account…');
+function destinationAfterLogin() {
+  const fallback = new URL('index.html', window.location.href);
+  const raw = new URLSearchParams(window.location.search).get('next') || '';
+  if (!raw) return fallback.href;
 
   try {
-    // Refresh Firebase's user record before checking the email and verification state.
-    await user.reload();
-    const currentUser = auth.currentUser || user;
-    await currentUser.getIdToken(true);
-
-    const email = String(currentUser.email || '').trim().toLowerCase();
-    const isAllowed = email === ADMIN_EMAIL &&
-      currentUser.emailVerified === true &&
-      hasGoogleProvider(currentUser);
-
-    if (!isAllowed) {
-      await signOut(auth);
-      showStatus(
-        'Access denied. Use the authorised Google account: ' + ADMIN_EMAIL,
-        'error'
-      );
-      if (button) button.disabled = false;
-      return;
+    const target = new URL(raw, window.location.href);
+    const basePath = new URL('.', window.location.href).pathname;
+    const targetFile = target.pathname.split('/').pop();
+    if (
+      target.origin === window.location.origin &&
+      target.pathname.startsWith(basePath) &&
+      ALLOWED_PAGES.has(targetFile)
+    ) {
+      return `${target.pathname}${target.search}${target.hash}`;
     }
-
-    showStatus('Administrator verified. Opening GNS Class Library…', 'success');
-    navigationStarted = true;
-    window.location.replace(destinationAfterLogin());
-  } catch (error) {
-    console.error('Could not verify the administrator Google account:', error);
-    showStatus(errorMessage(error), 'error');
-    if (button) button.disabled = false;
-  } finally {
-    handlingUser = false;
+  } catch (_) {
+    // Use the safe home page when the requested return path is invalid.
   }
+  return fallback.href;
 }
 
-function errorMessage(error) {
-  const code = error?.code || '';
+function firebaseErrorMessage(error) {
+  const code = error?.code || 'unknown';
   const messages = {
-    'auth/unauthorized-domain': `Firebase blocked this website. Add "${window.location.hostname}" in Firebase Authentication → Settings → Authorized domains.`,
-    'auth/operation-not-allowed': 'Google sign-in is disabled. Enable Google in Firebase Authentication → Sign-in method.',
-    'auth/network-request-failed': 'Could not connect to Google/Firebase. Check your internet connection.',
-    'auth/web-storage-unsupported': 'This browser blocks the storage needed for Google login. Enable cookies/site data and try again.',
-    'auth/redirect-cancelled-by-user': 'Google sign-in was cancelled. Press Continue with Google to try again.',
-    'auth/redirect-operation-pending': 'A Google sign-in is already in progress. Finish it in the Google page first.',
-    'auth/invalid-api-key': 'Firebase API key is invalid. Check firebase-config.js.',
-    'auth/app-not-authorized': 'This domain is not authorised for this Firebase project. Check Firebase project settings.'
+    'auth/unauthorized-domain': `Firebase rejected this website domain: ${window.location.hostname}. Add this exact host in Firebase Authentication → Settings → Authorized domains.`,
+    'auth/operation-not-allowed': 'Google sign-in is disabled in Firebase. Enable Google under Authentication → Sign-in method.',
+    'auth/popup-blocked': 'The browser blocked the Google sign-in popup. Trying full-page Google sign-in instead…',
+    'auth/popup-closed-by-user': 'The Google sign-in window was closed before sign-in finished. The login page is still open; press Continue with Google to try again.',
+    'auth/cancelled-popup-request': 'Another Google sign-in popup is already active. Close it, then try again.',
+    'auth/network-request-failed': 'Could not reach Google or Firebase. Check the internet connection and try again.',
+    'auth/invalid-api-key': 'The Firebase API key in firebase-config.js is invalid. Check Project settings → General → Your apps.',
+    'auth/app-not-authorized': 'Firebase rejected this app. Check the Firebase project API key restrictions and Authorized domains.',
+    'auth/web-storage-unsupported': 'This browser is blocking the site storage Firebase needs. Allow cookies/site data and retry.',
+    'auth/redirect-cancelled-by-user': 'Google sign-in was cancelled. Press Continue with Google to try again.'
   };
-  return messages[code] || `Google sign-in failed (${code || 'unknown error'}). Check Firebase Authentication settings and the browser Console.`;
+  return `${messages[code] || `Google sign-in failed (${code}).`} `;
 }
 
-async function start() {
-  if (!button || !statusEl) return;
+async function rejectNonAdmin(user) {
+  const actualEmail = String(user?.email || '(Google did not return an email address)');
+  const isAllowedEmail = canonicalEmail(actualEmail) === allowedAdminIdentity;
+  const isGoogle = hasGoogleProvider(user);
+  const isVerified = user?.emailVerified === true;
+
+  if (isAllowedEmail && isGoogle && isVerified) return false;
+
+  try {
+    if (auth?.currentUser) await signOut(auth);
+  } catch (error) {
+    console.warn('Could not sign out the unauthorised account:', error);
+  }
+
+  const reasons = [];
+  if (!isAllowedEmail) reasons.push(`Google returned ${actualEmail}, not the configured Admin account ${configuredAdminEmail}.`);
+  if (!isGoogle) reasons.push('This account did not sign in through Google.');
+  if (!isVerified) reasons.push('Google/Firebase did not mark this email as verified.');
+  setStatus(`Access denied. ${reasons.join(' ')} Only the configured Admin Google account is allowed. This login page will remain open.`, 'error');
+  return true;
+}
+
+async function acceptAdmin(user) {
+  if (!user || navigationStarted) return false;
+
+  // Refresh the Firebase user before making the allow/deny decision.
+  await user.reload();
+  const freshUser = auth.currentUser || user;
+  const rejected = await rejectNonAdmin(freshUser);
+  if (rejected) return false;
+
+  navigationStarted = true;
+  setStatus('Administrator verified. Opening GNS Class Library…', 'success');
+  window.location.replace(destinationAfterLogin());
+  return true;
+}
+
+function waitForInitialAuthState() {
+  return new Promise((resolve, reject) => {
+    let unsubscribe = null;
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      if (unsubscribe) unsubscribe();
+      callback(value);
+    };
+    unsubscribe = onAuthStateChanged(
+      auth,
+      (user) => finish(resolve, user),
+      (error) => finish(reject, error)
+    );
+    // Handle an implementation that invokes the first callback synchronously.
+    if (settled && unsubscribe) unsubscribe();
+  });
+}
+
+function makeGoogleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  provider.addScope('email');
+  return provider;
+}
+
+async function initialise() {
+  if (!loginButton || !statusElement) return;
 
   const requiredKeys = ['apiKey', 'authDomain', 'projectId', 'appId'];
-  const configured = requiredKeys.every((key) => String(firebaseConfig?.[key] || '').trim()) &&
-    /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ADMIN_EMAIL);
+  const firebaseConfigured = requiredKeys.every((key) =>
+    String(firebaseConfig?.[key] || '').trim() &&
+    !/PASTE_|YOUR_PROJECT_ID|YOUR_/i.test(String(firebaseConfig[key]))
+  );
+  const emailConfigured = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(configuredAdminEmail);
 
-  if (!configured) {
-    showStatus('Firebase configuration is incomplete. Check firebase-config.js.', 'error');
-    button.disabled = true;
+  if (!firebaseConfigured || !emailConfigured) {
+    setStatus('Firebase setup is incomplete. Check firebase-config.js and make sure adminEmail contains the correct Admin Gmail address.', 'error');
+    loginButton.disabled = true;
     return;
   }
+
+  setStatus(`Only ${configuredAdminEmail} is allowed to access this website.`);
 
   try {
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
     await setPersistence(auth, browserLocalPersistence);
 
-    // A user returning from Google's redirect is verified here first.
-    const result = await getRedirectResult(auth);
-    if (result?.user) {
-      await verifyAdminAndContinue(result.user);
-    } else if (auth.currentUser) {
-      // Restore an Admin session. A cached non-admin session is signed out, then the
-      // Google button remains available for the correct account.
-      await verifyAdminAndContinue(auth.currentUser);
+    // Complete a same-tab redirect only when the popup was blocked by the browser.
+    const redirectResult = await getRedirectResult(auth);
+    if (redirectResult?.user) {
+      const accepted = await acceptAdmin(redirectResult.user);
+      if (accepted) return;
     }
 
-    onAuthStateChanged(auth, (user) => {
-      if (user) void verifyAdminAndContinue(user);
-    });
+    // Restore a previously saved session once. Do not keep a competing auth listener
+    // running during signInWithPopup; that can sign the account out before the popup
+    // promise returns and make the login page appear to close unexpectedly.
+    const existingUser = await waitForInitialAuthState();
+    if (existingUser) {
+      const accepted = await acceptAdmin(existingUser);
+      if (accepted) return;
+    }
   } catch (error) {
-    console.error('Google Admin login initialisation failed:', error);
-    showStatus(errorMessage(error), 'error');
+    console.error('Admin Google login initialisation failed:', error);
+    setStatus(firebaseErrorMessage(error), 'error');
   }
 
-  button.addEventListener('click', async () => {
-    if (redirectStarted || !auth) return;
-    redirectStarted = true;
-    button.disabled = true;
-    showStatus('Taking you to Google sign-in…');
+  loginButton.addEventListener('click', async () => {
+    if (busy || !auth || navigationStarted) return;
+    setBusy(true);
+    setStatus('Opening Google account selection…');
 
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      await signInWithRedirect(auth, provider);
+      const result = await signInWithPopup(auth, makeGoogleProvider());
+      const accepted = await acceptAdmin(result.user);
+      if (!accepted && !navigationStarted) setBusy(false);
     } catch (error) {
-      redirectStarted = false;
-      button.disabled = false;
-      console.error('Could not start Google redirect sign-in:', error);
-      showStatus(errorMessage(error), 'error');
+      console.error('Admin Google sign-in failed:', error);
+      if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          setStatus('Popup was blocked. Continuing with Google in this tab…');
+          await signInWithRedirect(auth, makeGoogleProvider());
+          return;
+        } catch (redirectError) {
+          console.error('Google redirect fallback failed:', redirectError);
+          setStatus(firebaseErrorMessage(redirectError), 'error');
+        }
+      } else {
+        setStatus(firebaseErrorMessage(error), 'error');
+      }
+      setBusy(false);
     }
   });
 }
 
-start();
+initialise().catch((error) => {
+  console.error('Unexpected Admin login error:', error);
+  setStatus(firebaseErrorMessage(error), 'error');
+  setBusy(false);
+});

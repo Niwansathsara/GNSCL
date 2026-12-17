@@ -1,0 +1,35 @@
+GNS CLASS LIBRARY — GOOGLE ADMIN ACCESS UPDATE
+
+මෙම ZIP එකේ GitHub එකට දාන්න ඕනෑ files සියල්ල ZIP root එකේම ඇත.
+
+GITHUB:
+1. ZIP එක Extract කරන්න.
+2. Extract කළ folder එක ඇතුළේ ඇති files repository එකේ ROOT එකට upload කර පැරණි files Replace කරන්න.
+3. විශේෂයෙන් index.html, අනෙකුත් page HTML, login.html, app.js, access-gate.js, admin-login.js, styles.css සහ firebase-config.js එකම folder මට්ටමේ තිබිය යුතුයි.
+4. GitHub Pages deployment එක අවසන් වූ පසු website එක Hard Refresh කරන්න (Ctrl+Shift+R).
+
+FIREBASE AUTHENTICATION:
+1. Firebase Console → project gnscl-1291a → Authentication → Sign-in method.
+2. Google provider එක Enable කරන්න.
+3. Authentication → Settings → Authorized domains යටතේ website host එක add කරන්න: niwansathsara.github.io
+   (Custom domain එකක් භාවිත කරනවා නම් එම hostname එකත් add කරන්න. https:// හෝ path එක එක් කරන්න එපා.)
+4. Authentication → Users යටතේ Admin Google account එකෙන් sign-in විය හැකි බව පරීක්ෂා කරන්න.
+
+FIRESTORE RULES:
+1. Firebase Console → Firestore Database → Rules වෙත යන්න.
+2. වෙනම දී ඇති firestore-admin-only.rules file එකේ සම්පූර්ණ code එක paste කර Publish කරන්න.
+3. Rules file එක GitHub එකට upload කිරීම පමණක් ප්‍රමාණවත් නැහැ; Firebase Console එකේ Publish කළ යුතුයි.
+
+ADMIN ACCOUNT:
+Configured email: niwansathsara76@gmail.com
+Google Gmail dot-variant (niwan.sathsara76@gmail.com) එකත් ඒ එකම Gmail mailbox එක ලෙස හඳුනාගනී.
+වෙනත් email එකකට access ලබා නොදේ.
+
+LOGIN BEHAVIOUR:
+- Login කිරීම Google පමණි. Email/Password සහ Register UI login page එකෙන් ඉවත් කර ඇත.
+- Popup login සාමාන්‍යයෙන් භාවිත කරයි; browser popup block කළ විට පමණක් same-tab redirect fallback එකට මාරු වෙයි.
+- වෙනත් Google email එකක් තෝරාගත්තොත් sign out කර, Google ලබාදුන් email address එක login page එකේ පෙන්වයි. Login page එක තවදුරටත් විවෘතව පවතී.
+- Admin sign-in සාර්ථක වූ පසුව පමණක් website app එක load වේ.
+
+IMPORTANT:
+GitHub Pages වැනි static hosting එකක HTML/JS source files public ලෙස ලබාගත හැක. මෙම update එක website interface එක Admin-only gate එකකින් වසා, Firestore data Firebase Rules මඟින් Admin-only කරයි. HTML files server-side සඟවන්නේ නැහැ. එයට hosting-level access proxy එකක් අවශ්‍යයි.

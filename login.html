@@ -1,53 +1,46 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f7f9ff" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9ff">
+  <meta name="robots" content="noindex,nofollow">
   <title>Administrator Login | GNS Class Library</title>
-  <link rel="icon" type="image/svg+xml" href="gns-logo.svg" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/svg+xml" href="gns-logo.svg">
+  <link rel="stylesheet" href="styles.css">
   <style>
-    body { min-height: 100vh; background: radial-gradient(circle at 50% 0, #edf1ff 0, #f7f8fc 48%, #f5f7fb 100%); }
-    .admin-login-wrap { min-height: calc(100vh - 88px); display: grid; place-items: center; padding: 30px 18px 60px; }
-    .admin-login-card { width: min(470px, 100%); padding: 38px; border: 1px solid #e6eaf5; border-radius: 24px; background: #fff; box-shadow: 0 22px 70px rgba(39,55,103,.12); text-align: center; }
-    .admin-login-logo { width: 62px; height: 62px; margin: 0 auto 18px; }
-    .admin-login-card h1 { margin: 0 0 10px; color: #1d2945; font: 800 clamp(24px, 5vw, 30px)/1.25 Manrope, sans-serif; letter-spacing: -.8px; }
-    .admin-login-card .intro { margin: 0 auto 24px; color: #7b879e; font-size: 13px; line-height: 1.8; }
-    .google-admin-button { width: 100%; min-height: 50px; font-size: 13px; }
-    .google-admin-button:disabled { opacity: .65; cursor: wait; }
-    .google-letter { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #4285f4; font-weight: 900; font-size: 15px; }
-    #loginStatus { min-height: 44px; margin: 17px 0 0; color: #697791; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
-    #loginStatus[data-kind="error"] { color: #b64242; }
-    #loginStatus[data-kind="success"] { color: #21845e; }
-    .admin-login-note { margin: 20px 0 0; padding-top: 18px; border-top: 1px solid #edf0f7; color: #98a4b9; font-size: 11px; line-height: 1.7; }
-    .admin-login-back { display: inline-block; margin-top: 20px; color: #5269d8; font-size: 12px; font-weight: 700; }
-    @media(max-width:560px) { .admin-login-wrap { min-height: calc(100vh - 69px); padding: 22px 15px 38px; } .admin-login-card { padding: 29px 21px; border-radius: 19px; } }
+    body{min-height:100vh;background:radial-gradient(circle at 50% 0,#edf1ff 0,#f7f8fc 48%,#f5f7fb 100%)}
+    .admin-login-wrap{min-height:100vh;display:grid;place-items:center;padding:28px 16px}
+    .admin-login-card{width:min(460px,100%);padding:38px 34px;border:1px solid #e6eaf5;border-radius:24px;background:#fff;box-shadow:0 22px 70px rgba(39,55,103,.12);text-align:center}
+    .admin-login-logo{width:64px;height:64px;object-fit:contain;margin:0 auto 18px}
+    .admin-login-card h1{margin:0 0 10px;color:#1d2945;font:800 clamp(24px,5vw,30px)/1.25 Manrope,sans-serif;letter-spacing:-.8px}
+    .admin-login-intro{margin:0 auto 24px;color:#7b879e;font-size:13px;line-height:1.8}
+    .google-admin-button{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px}
+    .google-admin-button:disabled{opacity:.65;cursor:wait}
+    .google-mark{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;color:#4285f4;font-weight:900;font-size:17px}
+    #loginStatus{min-height:56px;margin:18px 0 0;color:#697791;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+    #loginStatus[data-kind="error"]{color:#b64242}
+    #loginStatus[data-kind="success"]{color:#21845e}
+    .admin-login-note{margin:20px 0 0;padding-top:18px;border-top:1px solid #edf0f7;color:#98a4b9;font-size:11px;line-height:1.7}
+    .admin-login-back{display:inline-block;margin-top:19px;color:#5269d8;font-size:12px;font-weight:700;text-decoration:none}
+    @media(max-width:520px){.admin-login-card{padding:30px 21px;border-radius:19px}}
   </style>
 </head>
-<body data-page-route="login">
-  <header class="site-header">
-    <a class="brand" href="index.html" aria-label="GNS Class Library home">
-      <img src="gns-logo.svg" alt="GNS logo" class="brand-mark" />
-      <span class="brand-copy"><strong>GNS <span>Class Library</span></strong><small>LEARN TOGETHER</small></span>
-    </a>
-  </header>
-
+<body>
   <main class="admin-login-wrap">
     <section class="admin-login-card" aria-labelledby="adminLoginTitle">
-      <img class="admin-login-logo" src="gns-logo.svg" alt="GNS Class Library" />
+      <img class="admin-login-logo" src="gns-logo.svg" alt="GNS Class Library">
       <h1 id="adminLoginTitle">Administrator Login</h1>
-      <p class="intro">Sign in using the authorised Google account to access GNS Class Library.</p>
+      <p class="admin-login-intro">Sign in with the authorised Google account to access GNS Class Library. All other accounts are denied.</p>
       <button id="googleAdminLogin" class="button button-primary google-admin-button" type="button">
-        <span class="google-letter" aria-hidden="true">G</span>
+        <span class="google-mark" aria-hidden="true">G</span>
         Continue with Google
       </button>
-      <p id="loginStatus" role="status" aria-live="polite">Only the authorised administrator Google account can enter this website.</p>
-      <p class="admin-login-note">Public access is temporarily disabled while the site is being updated.</p>
+      <p id="loginStatus" role="status" aria-live="polite">Checking Firebase sign-in settings…</p>
+      <p class="admin-login-note">Website access is temporarily limited to the site administrator while the system is updated.</p>
       <a class="admin-login-back" href="index.html">← Back to website</a>
     </section>
   </main>
-
   <script type="module" src="admin-login.js"></script>
 </body>
 </html>
