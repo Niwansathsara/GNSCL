@@ -2936,3 +2936,11 @@ html.gns-auth-pending body>:not(#gns-access-gate){visibility:hidden!important}
 @keyframes gnsAccessAppear{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:560px){.gns-access-gate{padding:18px}.gns-access-card{padding:34px 22px 30px;border-radius:22px}.gns-access-card h1{font-size:25px}.gns-access-copy{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.gns-access-card,.gns-access-spinner,.gns-access-progress span{animation:none!important;transition:none!important}}
+
+
+/* A verified administrator returning to another page in this tab sees no repeated check screen.
+   The Firebase session is restored silently in the background. If the session is invalid,
+   access-gate.js removes this class and displays the maintenance screen. */
+html.gns-auth-quiet-check .gns-access-gate {
+  display: none !important;
+}

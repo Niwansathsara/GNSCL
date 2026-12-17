@@ -36,6 +36,18 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   let authObserverStarted = false;
   let lastHandledUid = null;
   let handling = Promise.resolve();
+  const ADMIN_SESSION_HINT = "gns-admin-verified-session-v1";
+
+  function rememberVerifiedAdminSession() {
+    // This sessionStorage marker only avoids repeating the full-screen loading UI on
+    // subsequent page navigations in the same tab; Firebase Auth remains the authority.
+    try { sessionStorage.setItem(ADMIN_SESSION_HINT, "1"); } catch (_) { /* Firebase remains the authority. */ }
+  }
+
+  function forgetVerifiedAdminSession() {
+    try { sessionStorage.removeItem(ADMIN_SESSION_HINT); } catch (_) { /* Firebase remains the authority. */ }
+    document.documentElement.classList.remove("gns-auth-quiet-check");
+  }
 
   const firebaseReady = ["apiKey", "authDomain", "projectId", "appId"].every((key) => {
     const value = String(firebaseConfig?.[key] || "").trim();
@@ -98,6 +110,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   }
 
   function showMaintenance() {
+    forgetVerifiedAdminSession();
     if (!gate) return;
     gate.innerHTML = `
       <section class="gns-access-card" role="region" aria-labelledby="gns-maintenance-title">
@@ -141,9 +154,9 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     try {
       // Keep the access screen in place until the main module has initialised successfully.
       // This also prevents a blank page if an app import or Firebase initialisation fails.
-      await import("./app.js?v=gns-admin-20261217-3");
+      await import("./app.js?v=gns-admin-20261217-5");
       gate?.remove();
-      document.documentElement.classList.remove("gns-auth-pending");
+      document.documentElement.classList.remove("gns-auth-pending", "gns-auth-quiet-check");
     } catch (error) {
       console.error("GNS Class Library could not start:", error);
       appStarted = false;
@@ -155,6 +168,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   async function processUser(user) {
     if (LOGIN_PAGE) {
       if (!user) {
+        forgetVerifiedAdminSession();
         const message = denialMessage || (redirectError ? authErrorMessage(redirectError) : "");
         denialMessage = "";
         redirectError = null;
@@ -162,27 +176,32 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
         return;
       }
       if (isAllowedAdmin(user)) {
+        rememberVerifiedAdminSession();
         location.replace(destinationAfterLogin());
         return;
       }
+      forgetVerifiedAdminSession();
       denialMessage = "This Google account is not authorised to access this website.";
       await signOut(authInstance).catch((error) => console.warn("Rejected account sign-out:", error));
       return;
     }
 
     if (isAllowedAdmin(user)) {
+      rememberVerifiedAdminSession();
       lastHandledUid = user.uid;
       await loadMainApp();
       return;
     }
 
     if (user) {
+      forgetVerifiedAdminSession();
       lastHandledUid = null;
       showMaintenance();
       await signOut(authInstance).catch((error) => console.warn("Rejected account sign-out:", error));
       return;
     }
 
+    forgetVerifiedAdminSession();
     lastHandledUid = null;
     showMaintenance();
   }
