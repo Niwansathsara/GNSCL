@@ -23,6 +23,10 @@ function canonicalEmail(value) {
   return email;
 }
 
+function isGoogleProvider(user) {
+  return Array.isArray(user?.providerData) && user.providerData.some((item) => item.providerId === 'google.com');
+}
+
 function clearPrivateVideoCaches() {
   try {
     for (const key of Object.keys(localStorage)) {
@@ -62,7 +66,8 @@ if (configured) {
   onAuthStateChanged(auth, async (user) => {
     const authorised = Boolean(user)
       && canonicalEmail(user.email) === adminIdentity
-      && user.emailVerified === true;
+      && user.emailVerified === true
+      && isGoogleProvider(user);
 
     if (!authorised) {
       if (gate) gate.classList.remove('hidden');

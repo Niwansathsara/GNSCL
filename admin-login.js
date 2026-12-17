@@ -59,34 +59,36 @@ function hasGoogleProvider(user) {
 }
 
 function destinationAfterLogin() {
-  const fallback = new URL('index.html', window.location.href);
+  // Cloudflare Pages serves clean URLs (for example /login). Treat the site's
+  // root path as a valid return target instead of falling back to /index.html.
+  const home = new URL('./', window.location.href);
   const raw = new URLSearchParams(window.location.search).get('next') || '';
-  if (!raw) return fallback.href;
+  if (!raw || raw === '/') return home.href;
 
   try {
     const target = new URL(raw, window.location.href);
-    const basePath = new URL('.', window.location.href).pathname;
+    const basePath = home.pathname;
     const targetFile = target.pathname.split('/').pop();
     if (
       target.origin === window.location.origin &&
       target.pathname.startsWith(basePath) &&
-      ALLOWED_PAGES.has(targetFile)
+      (ALLOWED_PAGES.has(targetFile) || target.pathname === basePath)
     ) {
       return `${target.pathname}${target.search}${target.hash}`;
     }
   } catch (_) {
-    // Use the safe home page when the requested return path is invalid.
+    // Use the site's home page when the requested return path is invalid.
   }
-  return fallback.href;
+  return home.href;
 }
 
 function firebaseErrorMessage(error) {
   const code = error?.code || 'unknown';
   const messages = {
-    'auth/unauthorized-domain': `Firebase rejected this website domain: ${window.location.hostname}. Add this exact host in Firebase Authentication → Settings → Authorized domains.`,
+    'auth/unauthorized-domain': `Firebase has not authorised this website address (${window.location.hostname}). In Firebase Authentication → Settings → Authorized domains, add the exact host: ${window.location.hostname} (without https://).`,
     'auth/operation-not-allowed': 'Google sign-in is disabled in Firebase. Enable Google under Authentication → Sign-in method.',
     'auth/popup-blocked': 'The browser blocked the Google sign-in popup. Trying full-page Google sign-in instead…',
-    'auth/popup-closed-by-user': 'The Google sign-in window was closed before sign-in finished. The login page is still open; press Continue with Google to try again.',
+    'auth/popup-closed-by-user': 'The Google sign-in window closed before authentication finished. The login page is still open; press Continue with Google and complete the Google sign-in.',
     'auth/cancelled-popup-request': 'Another Google sign-in popup is already active. Close it, then try again.',
     'auth/network-request-failed': 'Could not reach Google or Firebase. Check the internet connection and try again.',
     'auth/invalid-api-key': 'The Firebase API key in firebase-config.js is invalid. Check Project settings → General → Your apps.',
@@ -112,10 +114,10 @@ async function rejectNonAdmin(user) {
   }
 
   const reasons = [];
-  if (!isAllowedEmail) reasons.push(`Google returned ${actualEmail}, not the configured Admin account ${configuredAdminEmail}.`);
-  if (!isGoogle) reasons.push('This account did not sign in through Google.');
-  if (!isVerified) reasons.push('Google/Firebase did not mark this email as verified.');
-  setStatus(`Access denied. ${reasons.join(' ')} Only the configured Admin Google account is allowed. This login page will remain open.`, 'error');
+  if (!isAllowedEmail) reasons.push('This Google account is not authorised for this website.');
+  if (!isGoogle) reasons.push('Please sign in using Google.');
+  if (!isVerified) reasons.push('Google did not confirm this account as verified.');
+  setStatus(`${reasons.join(' ')} The login page will remain open so you can choose another account.`, 'error');
   return true;
 }
 
@@ -177,7 +179,7 @@ async function initialise() {
     return;
   }
 
-  setStatus(`Only ${configuredAdminEmail} is allowed to access this website.`);
+  setStatus('Choose the administrator Google account to continue.');
 
   try {
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
