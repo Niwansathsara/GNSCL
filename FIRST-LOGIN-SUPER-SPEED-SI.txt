@@ -1,7 +1,0 @@
-GNS CLASS LIBRARY — නව ADMIN ACCESS / SPEED UPDATE
-
-1. සාමාන්‍ය visitorsලාට access-gate.js පමණක් load වේ. සම්පූර්ණ app.js load වන්නේ verified Admin session එකක් තිබෙන විට පමණයි.
-2. Firestore SDK එකත් Admin email එක තහවුරු වූ පසුව පමණක් load වේ.
-3. Browser Local Persistence නිසා Admin එක වරක් login කළ පසු එම browser එකේ page changes සහ refresh අතර session එක පවතී.
-4. වෙනත් email එකකින් login වූ session එක වහාම sign out කරනු ලබයි. පැරණි cached video metadata ද visitor/non-admin session එකකදී ඉවත් කරයි.
-5. Firestore Rules publish කිරීම අනිවාර්යයි. `FIREBASE-ADMIN-ONLY-INSTALL-SI.txt` බලන්න.
