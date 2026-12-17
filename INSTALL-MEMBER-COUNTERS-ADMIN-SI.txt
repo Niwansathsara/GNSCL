@@ -1,7 +1,0 @@
-GNS Class Library — Member counters (Admin-only)
-
-Home page හි Live online now සහ Total registered accounts සංඛ්‍යාලේඛන site Admin වෙත පමණක් පෙන්වයි.
-
-මෙම version එකේ site access ලබාගත හැක්කේ niwansathsara76@gmail.com යන verified Admin account එකට පමණි. අතීතයේ libraryUsers collection එකේ තිබෙන count records පවතින්න පුළුවන්; ඒවා වෙනත් email එකකට site access ලබා නොදේ.
-
-Firestore Rules තුළ libraryUsers සහ sitePresence collections ද Admin-only ලෙස සීමා කර ඇත.
