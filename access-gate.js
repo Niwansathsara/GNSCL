@@ -5,8 +5,7 @@ import {
   browserLocalPersistence,
   onAuthStateChanged,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   signOut
 } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js";
 import { firebaseConfig, adminEmail } from "./firebase-config.js";
@@ -31,7 +30,6 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   const loginStatus = document.getElementById("gns-login-status");
   let appStarted = false;
   let denialMessage = "";
-  let redirectError = null;
   let authInstance = null;
   let authObserverStarted = false;
   let lastHandledUid = null;
@@ -131,15 +129,18 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
   function authErrorMessage(error) {
     const code = String(error?.code || "");
     const messages = {
-      "auth/unauthorized-domain": "Firebase setup needs the website domain gnscl.pages.dev under Authentication → Settings → Authorized domains.",
+      "auth/unauthorized-domain": "Firebase setup needs gnscl.pages.dev under Authentication → Settings → Authorized domains.",
       "auth/unauthorized-continue-uri": "The website return address is not authorised. Add gnscl.pages.dev under Firebase Authentication → Settings → Authorized domains.",
       "auth/operation-not-allowed": "Google sign-in is not enabled. Enable Google under Firebase Authentication → Sign-in method.",
       "auth/network-request-failed": "The network connection failed. Check the internet connection and try again.",
       "auth/too-many-requests": "Too many sign-in attempts. Please wait a little and try again.",
-      "auth/cancelled-popup-request": "The sign-in request was cancelled. Try again.",
-      "auth/redirect-cancelled-by-user": "Google sign-in was cancelled. Try again."
+      "auth/cancelled-popup-request": "Another Google sign-in window is already open. Close it and try again.",
+      "auth/popup-blocked": "Your browser blocked the Google sign-in window. Allow pop-ups for gnscl.pages.dev and try again.",
+      "auth/popup-closed-by-user": "The Google sign-in window was closed before sign-in finished. Please try again.",
+      "auth/web-storage-unsupported": "This browser is blocking the storage required for sign-in. Enable site data/cookies for gnscl.pages.dev and try again.",
+      "auth/operation-not-supported-in-this-environment": "This browser environment does not support Google sign-in pop-ups. Try a normal browser window rather than private/incognito mode."
     };
-    return messages[code] || "Google sign-in could not be completed. Check Firebase Google sign-in settings and try again.";
+    return messages[code] || `Google sign-in failed (${code || "unknown error"}). Allow pop-ups and site data for gnscl.pages.dev, then try again.`;
   }
 
   function isAllowedAdmin(user) {
@@ -154,7 +155,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     try {
       // Keep the access screen in place until the main module has initialised successfully.
       // This also prevents a blank page if an app import or Firebase initialisation fails.
-      await import("./app.js?v=gns-admin-20261217-5");
+      await import("./app.js?v=gns-admin-20261218-popup-1");
       gate?.remove();
       document.documentElement.classList.remove("gns-auth-pending", "gns-auth-quiet-check");
     } catch (error) {
@@ -169,9 +170,8 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     if (LOGIN_PAGE) {
       if (!user) {
         forgetVerifiedAdminSession();
-        const message = denialMessage || (redirectError ? authErrorMessage(redirectError) : "");
+        const message = denialMessage;
         denialMessage = "";
-        redirectError = null;
         showLogin(message);
         return;
       }
@@ -215,29 +215,35 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     return handling;
   }
 
-  async function beginGoogleLogin() {
+  // Popup sign-in is intentional here. The site is hosted on Cloudflare Pages,
+  // not Firebase Hosting; Firebase's redirect helper can be blocked by browsers
+  // that partition third-party storage. Calling signInWithPopup immediately from
+  // the click handler also preserves the browser's user-gesture permission.
+  function beginGoogleLogin() {
     if (!authInstance || !firebaseReady) {
       showLogin("Firebase Authentication is not configured correctly. Contact the site administrator.");
       return;
     }
-    if (!loginButton) return;
+    if (!loginButton || loginButton.disabled) return;
+
     loginButton.disabled = true;
     loginButton.textContent = "Connecting to Google…";
     if (loginStatus) {
-      loginStatus.textContent = "You will return to this website automatically after Google sign-in.";
+      loginStatus.textContent = "Sign in with the authorised Google account in the Google window.";
       loginStatus.classList.remove("is-error");
     }
-    try {
-      await setPersistence(authInstance, browserLocalPersistence);
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      await signInWithRedirect(authInstance, provider);
-    } catch (error) {
-      console.error("Google redirect sign-in failed:", error);
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    // Persistence is set during startup. Open the popup before the first await
+    // so browser popup blockers recognise this as a direct user action.
+    signInWithPopup(authInstance, provider).catch((error) => {
+      console.error("Google popup sign-in failed:", error);
       loginButton.disabled = false;
       loginButton.textContent = "Continue with Google";
       showLogin(authErrorMessage(error));
-    }
+    });
   }
 
   loginButton?.addEventListener("click", beginGoogleLogin);
@@ -254,14 +260,7 @@ import { firebaseConfig, adminEmail } from "./firebase-config.js";
     authInstance = getAuth(app);
     await setPersistence(authInstance, browserLocalPersistence);
 
-    // Resolve redirect results before listening, then keep the observer alive for sign-out/session changes.
-    try {
-      await getRedirectResult(authInstance);
-    } catch (error) {
-      redirectError = error;
-      console.error("Google redirect result:", error);
-    }
-
+    // Restore this browser's persisted Firebase session before showing the page.
     if (!authObserverStarted) {
       authObserverStarted = true;
       onAuthStateChanged(authInstance, (user) => {
